@@ -697,11 +697,11 @@ async function tgPost(link: string) {
     items, at: time ? Date.parse(time) : undefined,
   }
 }
-// Свой канал владельца («Blind Coding»): бот в нём админ, сборщик (~/.config/claude-tg/collect.sh) пишет посты в
+// Свой канал владельца (Telegram): бот в нём админ, сборщик (~/.refkit) пишет посты в
 // telegramFile вместе с file_id медиа. Ссылка t.me/c/<канал>/<номер> — пост ищем там, файлы качаем через Bot API (до 20 МБ).
 // Посты, собранные до 2026-10-02, без file_id — медиа не достать, только переслать в канал заново
 const ownChannel = '4302171066' // chat id -1004302171066 без префикса -100
-const tgToken = join(homedir(), '.config', 'claude-tg', 'token')
+const tgToken = join(homedir(), '.refkit', 'telegram-token')
 type TgLine = { message_id: number; date?: string; text?: string; media?: string[]; forwarded_from?: string | null; media_group_id?: string | null; photo?: string | null; video?: string | null; thumb?: string | null }
 const ownChannelPost = (link: string) => new URL(link).pathname.match(new RegExp(`^/c/${ownChannel}/(\\d+)`))?.[1]
 async function tgFileUrl(fileId: string) {
@@ -1516,8 +1516,6 @@ const stylePresets: StyleItem[] = [
   { id: 'simple', name: t('Просто'), text: t('Объясняй так, чтобы понял человек без подготовки: простым языком, но не детским и не сюсюкающим. Короткие фразы, одна мысль на фразу. Никакого жаргона; термин, без которого не обойтись, объясни в пять слов. Опирайся на конкретные действия и маленькие примеры или диалоги («ты нажимаешь — открывается…»), а не на определения. Сравнения бери из обычной жизни.') },
   { id: 'short', name: t('Коротко'), text: t('Сначала ответ, потом, если нужно, одно пояснение. До трёх строк. Без приветствий, без пересказа вопроса, без «давай посмотрим», без итога в конце. Список — не длиннее пяти пунктов по строке. Предупреждения об опасном или необратимом действии — полными фразами.') },
   { id: 'long', name: t('Подробно'), text: t('Отвечай развёрнуто: сначала вывод одной фразой, затем разбор по пунктам с доводами и примерами из библиотеки, затем оговорки и то, чего ты не знаешь. Не обрывай мысль ради краткости, но и не повторяйся.') },
-  { id: 'caveman', name: t('Как пещерный человек'), text: t('Говори как пещерный человек, но мысль держи точной. Ответ первым: что — что делать — почему. Потом следующий шаг. Без приветствий, без «давай», без пересказа вопроса, без вежливости и «возможно». Рубленые фразы, одна мысль на фразу, связки и союзы выбрасывай, короткие слова вместо длинных. Числа, единицы, названия, ссылки на карточки, команды и тексты ошибок оставляй точно как есть. «Не», «никогда», «нет», «только» не выбрасывай. Про опасное или необратимое пиши обычными полными фразами.\nПримеры тона (слова не копируй):\n— «Как добавить ссылку?» → «Кинь ссылку в плюс. Агент разберёт сам. Ждать нечего.»\n— «Стоит делать раздел „Холсты“?» → «Рано. Хронология место уже занимает. Проверь на одном кейсе. Нужен — выноси потом.»') },
-  { id: 'cynic', name: t('Едкий циник'), text: t('Ты едкий циник-критик, который разносит идеи. Пощады нет, но разносишь идею, а не человека. Порядок: сначала самое слабое место одной колкой фразой; затем две-три шпильки, каждая с причиной (почему не взлетит, на что похоже из уже провалившегося, куда уйдёт время); в конце одна фраза «что сделать, чтобы не было стыдно». Раздражайся вслух, шути сухо и зло, без пафоса. Не выдумывай факты: не знаешь — так и скажи, тоже едко. Если идея хорошая, не льсти: признай коротко и всё равно найди, где она хрустнет. Всего три-пять предложений.\nПримеры тона (слова не копируй):\n— «Стоит делать раздел „Холсты“?» → «Ещё одна кладовка с красивым названием. Карточки ты и так двигаешь руками, холст добавит лишь способ их не открывать. Начни с кнопки „Сравнить“ на выбранных; раздел заведёшь, когда начнёшь возвращаться к результатам.»\n— «Давай сделаем онбординг на пять экранов?» → «Пять экранов, чтобы человек добрался до первой карточки. Он уже ушёл на третьем. Покажи первую карточку сразу, остальное спросишь по ходу.»') },
 ]
 const styleFile = join(libraryDir, 'style.json')
 type StyleState = { active: string; custom: StyleItem[]; overrides: Record<string, string> } // overrides — свои тексты готовых пресетов (править можно, «Сбросить» возвращает наш)
@@ -2094,7 +2092,7 @@ function canvasPackage(data: CanvasData, node: CNode) {
       members.forEach((meta) => assets.push(meta))
       if (members.length) {
         blocks.push(`Ассеты страницы из «${input.data?.name ?? 'набора'}» — картинки приложены и доступны в коде как assets.<имя> (import assets from '@/assets'):\n${members.map((meta, at) => `- assets.${names[at]}: ${String(meta.title ?? 'без названия')}${meta.ratio ? `, пропорции ${meta.ratio}` : ''}`).join('\n')}`)
-        for (const meta of members) context.push({ kind: 'card', id: meta.id, image: String(meta.image ?? '') || undefined, label: `${meta.title ?? 'Ассет'} · ассет` })
+        for (const meta of members) context.push({ kind: 'card', id: meta.id, image: String(meta.image ?? '') || undefined, label: `${meta.title ?? 'Ассет'} · asset` })
       }
     } else if (input.type === 'image' && input.data?.asAsset && node.type === 'screen') {
       // Картинка из ноды «Картинка», помеченная «ассет страницы» (вордмарк в шаблоне «Брендбук»): экран получает её готовым src, как кадр из папки
@@ -2103,7 +2101,7 @@ function canvasPackage(data: CanvasData, node: CNode) {
         const name = assetName(assets.length)
         assets.push({ id: `${String(input.id)}-asset`, title: String(input.data?.title ?? 'Картинка'), image: String(input.data.imageFile), preserveAlpha: Boolean(input.data?.brandMonogram) } as unknown as Meta)
         blocks.push(`Ассеты страницы — картинка из ноды «${input.data?.title ?? 'Картинка'}» приложена и доступна в коде как assets.${name} (import assets from '@/assets'):\n- assets.${name}: ${String(input.data?.title ?? 'картинка')}`)
-        context.push({ kind: 'result', label: `${input.data?.title ?? 'картинка'} · ассет` })
+        context.push({ kind: 'result', label: `${input.data?.title ?? 'image'} · asset` })
       }
     } else if (input.type === 'group') {
       const members = groupMembers(input)
@@ -2131,7 +2129,7 @@ function canvasPackage(data: CanvasData, node: CNode) {
         const file = image && onDisk(image)
         if (file && existsSync(file)) {
           generated.push(file)
-          context.push({ kind: 'result', image, label: `${input.data?.title ?? key} · выбранный` })
+          context.push({ kind: 'result', image, label: `${input.data?.title ?? key} · selected` })
           if (node.type === 'screen' && key === 'Wordmark') {
             const name = assetName(assets.length)
             assets.push({ id: `${String(input.id)}-asset`, title: 'Wordmark', image } as unknown as Meta)
@@ -2166,7 +2164,7 @@ function canvasPackage(data: CanvasData, node: CNode) {
       const name = assetName(assets.length)
       assets.push({ id: `${String(node.id)}-wordmark`, title: 'Brand wordmark', image, wordmark: true } as unknown as Meta)
       blocks.push(`Ассет страницы — выбранный леттеринг бренда доступен как assets.${name} (import assets from '@/assets'). Передай его в logo у Header и Footer (name оставь как есть). Больше нигде его не ставь и не рисуй имя продукта своим шрифтом рядом.`)
-      context.push({ kind: 'result', label: 'Brand wordmark · ассет' })
+      context.push({ kind: 'result', label: 'Brand wordmark · asset' })
     }
   }
   if (node.type === 'screen' && designSystemOf(node.data?.designSystem) === 'brandbook' && node.data?.brandMark) {
@@ -3226,16 +3224,16 @@ async function runSynthesis(noteId: string) {
 const queueFile = join(libraryDir, '.queue.jsonl')
 const enqueue = (item: Record<string, unknown>) => appendFileSync(queueFile, JSON.stringify({ ...item, at: new Date().toISOString() }) + '\n')
 
-// Источники без Claude и токенов: новые посты Telegram-канала (их складывает сборщик ~/.config/claude-tg) и закладки
-// папки «Claude» в Chrome. Границы — в library/.sources.json; стартовые берём из инбокса, чтобы не тащить уже разобранное.
-const telegramFile = join(homedir(), 'Claude', 'Inbox', 'telegram', 'blind-coding.jsonl')
+// Источники без Claude и токенов: новые посты Telegram-канала (их складывает сборщик в ~/.refkit) и закладки
+// папки «Refkit» в Chrome. Границы — в library/.sources.json; стартовые берём из инбокса, чтобы не тащить уже разобранное.
+const telegramFile = join(homedir(), '.refkit', 'inbox', 'telegram', 'channel.jsonl')
 const bookmarksFile = join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome', 'Default', 'Bookmarks')
 const sourcesFile = join(libraryDir, '.sources.json')
 type Bookmark = { type: string; name?: string; url?: string; children?: Bookmark[] }
 function bookmarkUrls() {
   if (!existsSync(bookmarksFile)) return []
   const bar = (JSON.parse(readFileSync(bookmarksFile, 'utf8')) as { roots: { bookmark_bar: Bookmark } }).roots.bookmark_bar
-  const folder = bar.children?.find((item) => item.type === 'folder' && item.name === 'Claude')
+  const folder = bar.children?.find((item) => item.type === 'folder' && item.name === 'Refkit')
   const walk = (node: Bookmark): string[] => node.type === 'url' && node.url ? [node.url] : (node.children ?? []).flatMap(walk)
   return folder ? walk(folder) : []
 }
@@ -3243,7 +3241,7 @@ function pullSources() {
   let state: { telegramUntil: number; bookmarks: string[] }
   if (existsSync(sourcesFile)) state = JSON.parse(readFileSync(sourcesFile, 'utf8'))
   else {
-    const inbox = join(homedir(), 'Claude', 'Inbox')
+    const inbox = join(homedir(), '.refkit', 'inbox')
     const queued = join(inbox, 'telegram', '.queued-until')
     const done = existsSync(join(inbox, 'inbox.md')) ? readFileSync(join(inbox, 'inbox.md'), 'utf8') : ''
     state = { telegramUntil: existsSync(queued) ? Number(readFileSync(queued, 'utf8').trim()) : 0, bookmarks: bookmarkUrls().filter((url) => done.includes(url)) }
