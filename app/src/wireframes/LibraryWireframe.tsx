@@ -48,6 +48,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ContextMenu, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { collectionsOf, collectionsOfType, tagsByMeaning, defaultCollections, type Collection, type TypeId } from '@/lib/collections'
+import { REPLAY } from '@/components/canvas/replay'
 import { firstThought, type SpeechHit, isMaterial, library, probe, shelfName, type Action, type AgentProgress, type Board, type Folder as FolderItem, type Depth, type Digest, type Estimate, type Kind, type ModelSettings, type Turn, type Usage } from '@/lib/library'
 import './library.css'
 import { FilterBar } from '@/components/filter-bar'
@@ -374,7 +375,8 @@ function LibraryWireframe() {
     return () => window.removeEventListener('paste', onPaste)
   })
 
-  const [type, setType] = useState<TypeId>('all')
+  // С 2026-11-30 главный экран — список холстов (grill-agent-companion-2026-11-30.md); лента, граф, папки и теги — вторым планом, из меню профиля
+  const [type, setType] = useState<TypeId>('canvas')
   // Авторские подборки (library/boards.json) — собираются руками перетаскиванием плитки на панель; выбранная — фильтр, как тип
   const [boards, setBoards] = useState<Board[]>([])
   useEffect(() => { library.boards().then(setBoards).catch(() => {}) }, [])
@@ -386,7 +388,7 @@ function LibraryWireframe() {
   const [foldersPage, setFoldersPage] = useState(false)
   const [actionsPage, setActionsPage] = useState(false)
   // Timeline (как у Fabric): всё по дням, у карточки — в каком она space; Summary дня — агент по клику
-  const [timelinePage, setTimelinePage] = useState(true)
+  const [timelinePage, setTimelinePage] = useState(false)
   const [tagsPage, setTagsPage] = useState(false)
   // Страница «Граф» (grill-graph.md): понятия и связи между материалами; строит модель только по кнопке
   const [graphPage, setGraphPage] = useState(false)
@@ -704,7 +706,7 @@ function LibraryWireframe() {
   // Открыли агента на экране уже wide — панель сама сжимается в иконки и возвращается, когда агента закрыли (если сжала она сама)
   const [navOpen, setNavOpen] = useState(() => window.innerWidth >= roomy)
   const navAuto = useRef(false)
-  const [agentOpen, setAgentShown] = useState(false)
+  const [agentOpen, setAgentShown] = useState(REPLAY) // в проигрыше ролика панель агента открыта сразу
   const [agentTab, setAgentTab] = useState<AgentTab>('agent') // вкладка окна агента: разговор, комментарии холста, активность
   const [infoInPage, setInfoInPage] = useState(false) // у страницы-карточки сведения на самой странице — вкладка «Сведения» в окне агента не нужна
   const [memorySlot, setMemorySlot] = useState<HTMLElement | null>(null)
@@ -1589,7 +1591,7 @@ function LibraryWireframe() {
           </div>
         )}
       </SidebarInset>
-      <LibraryAgent overlay={canvasOpen || Boolean(cardRef)} tab={agentTab} onTab={setAgentTab} commentsCount={commentsCount} canvasOpen={canvasOpen} onCommentsSlot={setCommentsSlot} onMemorySlot={setMemorySlot} cardOpen={Boolean(cardRef) && !canvasOpen} hideInfoTab={infoInPage} autoAsk={agentAsk} onManageActions={() => { openFolder(null); setFoldersPage(false); setActionsPage(true) }} open={agentOpen} onClose={() => { setAgentOpen(false); askAbout([]) }} cards={references} modelSettings={modelSettings} onModels={(key) => void chooseModels({ digest: key, ask: key })} onDepth={(depth) => void chooseDepth(depth)} onChanged={() => { void reload(); void library.folders().then(setFolders).catch(() => {}) }} onOpenCard={openLinked} context={agentContext} contextName={agentContextName} onContext={(ids) => askAbout(ids)} />
+      <LibraryAgent overlay={canvasOpen || Boolean(cardRef)} tab={agentTab} onTab={setAgentTab} commentsCount={commentsCount} canvasOpen={canvasOpen} canvasId={canvasOpen ? cardRef?.id : undefined} onCommentsSlot={setCommentsSlot} onMemorySlot={setMemorySlot} cardOpen={Boolean(cardRef) && !canvasOpen} hideInfoTab={infoInPage} autoAsk={agentAsk} onManageActions={() => { openFolder(null); setFoldersPage(false); setActionsPage(true) }} open={agentOpen} onClose={() => { setAgentOpen(false); askAbout([]) }} cards={references} modelSettings={modelSettings} onModels={(key) => void chooseModels({ digest: key, ask: key })} onDepth={(depth) => void chooseDepth(depth)} onChanged={() => { void reload(); void library.folders().then(setFolders).catch(() => {}) }} onOpenCard={openLinked} context={agentContext} contextName={agentContextName} onContext={(ids) => askAbout(ids)} />
       {/* Переименование тега: Enter — готово, Esc — отмена */}
       <Dialog open={tagRename !== null} onOpenChange={(open) => { if (!open) setTagRename(null) }}>
         <DialogContent className="sm:max-w-sm">

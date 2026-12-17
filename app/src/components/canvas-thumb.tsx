@@ -2,7 +2,7 @@ import { Shapes } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlow, type Edge, type Node } from '@xyflow/react'
-import { library, type CanvasData } from '@/lib/library'
+import { LIB, library, type CanvasData } from '@/lib/library'
 import { CanvasEnv, nodeTypes, portOf, PORT_VAR, type CanvasItem } from './canvas/nodes'
 import { thumbOf } from '../../shared/canvas-nodes.mjs'
 
@@ -23,7 +23,7 @@ export function CanvasCover({ id, updatedAt, thumbAt, boxes }: { id: string; upd
     const timer = window.setInterval(async () => {
       tries += 1
       try {
-        const reply = await fetch(`/library/${id}/thumb.jpg`, { method: 'HEAD', cache: 'no-store' })
+        const reply = await fetch(`${LIB}${id}/thumb.jpg`, { method: 'HEAD', cache: 'no-store' })
         const made = Date.parse(reply.headers.get('last-modified') ?? '')
         if (reply.ok && made >= (updatedAt ?? 0)) { setVersion(made); setBroken(false); window.clearInterval(timer) }
       } catch { /* сервер занят — следующая попытка */ }
@@ -31,7 +31,7 @@ export function CanvasCover({ id, updatedAt, thumbAt, boxes }: { id: string; upd
     }, 4000)
     return () => window.clearInterval(timer)
   }, [id, fresh, updatedAt])
-  if (version !== null && !broken) return <img src={`/library/${id}/thumb.jpg?v=${version}`} alt="" draggable={false} onError={() => setBroken(true)} className="pointer-events-none absolute inset-0 size-full bg-card object-cover" />
+  if (version !== null && !broken) return <img src={`${LIB}${id}/thumb.jpg?v=${version}`} alt="" draggable={false} onError={() => setBroken(true)} className="pointer-events-none absolute inset-0 size-full bg-card object-cover" />
   return <BoxThumb boxes={boxes} />
 }
 

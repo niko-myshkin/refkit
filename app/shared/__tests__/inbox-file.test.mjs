@@ -5,11 +5,11 @@ const ok = { isFile: true, size: 1000 }
 describe('imageFileProblem', () => {
   it('принимает картинку', () => expect(imageFileProblem('/a/b.PNG', '.PNG', ok)).toBeNull())
   it('отказывает понятно', () => {
-    expect(imageFileProblem('rel.png', '.png', ok)).toMatch(/абсолютный/)
-    expect(imageFileProblem('/a.png', '.png', null)).toMatch(/нет/)
-    expect(imageFileProblem('/a.pdf', '.pdf', ok)).toMatch(/расширение/i)
-    expect(imageFileProblem('/a.png', '.png', { isFile: true, size: maxImageBytes + 1 })).toMatch(/МБ/)
-    expect(imageFileProblem('/a.png', '.png', { isFile: false, size: 5 })).toMatch(/не файл/)
+    expect(imageFileProblem('rel.png', '.png', ok)).toMatch(/absolute/)
+    expect(imageFileProblem('/a.png', '.png', null)).toMatch(/no such file/i)
+    expect(imageFileProblem('/a.pdf', '.pdf', ok)).toMatch(/extension/i)
+    expect(imageFileProblem('/a.png', '.png', { isFile: true, size: maxImageBytes + 1 })).toMatch(/MB/)
+    expect(imageFileProblem('/a.png', '.png', { isFile: false, size: 5 })).toMatch(/not a file/i)
   })
 })
 describe('withBoard', () => {

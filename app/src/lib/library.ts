@@ -29,7 +29,13 @@ async function callSnapshot<T>(path: string, method: string): Promise<T> {
   throw new Error('This is a recorded run: snapshot is read-only')
 }
 
+// Песочница (VITE_SANDBOX=1): тот же интерфейс, правки в памяти вкладки, запуск проигрывает записанный результат (lib/sandbox.ts)
+export const SANDBOX = import.meta.env.VITE_SANDBOX === '1'
+// Папка материалов: в песочнице — рядом со страницей (сайт может жить не в корне домена)
+export const LIB = SANDBOX ? './library/' : '/library/'
+
 async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
+  if (SANDBOX) return (await import('./sandbox')).callSandbox<T>(path, method, body)
   if (SNAPSHOT) return callSnapshot<T>(path, method)
   const response = await fetch(`/api/library${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
   const data = await response.json()
@@ -60,7 +66,7 @@ export const library = {
   comment: (id: string, body: { op: 'add'; text: string; x?: number; y?: number } | { op: 'edit'; id: string; text: string } | { op: 'remove'; id: string }) => call<{ comments: Array<{ id: string; text: string; at: number; editedAt?: number }>; meaning: string }>(`/${id}/comments`, 'POST', body),
   remove: (id: string) => call<{ ok: boolean; trashName: string }>(`/${id}`, 'DELETE'),
   convert: (id: string, feedback?: string) => call(`/${id}/convert`, 'POST', { feedback }),
-  code: async (id: string) => (await fetch(`/library/${id}/code.html?t=${Date.now()}`)).text(),
+  code: async (id: string) => (await fetch(`${LIB}${id}/code.html?t=${Date.now()}`)).text(),
   prompt: async (id: string) => (await call<{ prompt: string }>(`/${id}/prompt`, 'GET')).prompt,
   // Ссылка: сервер сам достаёт ролик, статью или пин (library-plugin.ts → ingest).
   // Холст (grill-canvas.md): доска целиком — узлы и стрелки; материал создаётся пустым, без агента
@@ -154,7 +160,7 @@ export const library = {
   emptyTrash: () => call('/trash', 'DELETE'),
   // Общий агент библиотеки: состояние, просьба, применить / отклонить / отменить правки, разговоры, стоп
   agent: () => call<AgentState>('/agent', 'GET'),
-  agentAct: (body: { action: 'ask' | 'apply' | 'reject' | 'undo' | 'conversation' | 'stop' | 'save-found' | 'save-note' | 'remember' | 'make-action'; command?: string; actionId?: string; at?: number; ids?: string[]; to?: number; web?: 'yes' | 'no'; index?: number; accept?: boolean }) => call<AgentState>('/agent', 'POST', body),
+  agentAct: (body: { action: 'ask' | 'apply' | 'reject' | 'undo' | 'conversation' | 'stop' | 'save-found' | 'save-note' | 'remember' | 'make-action'; command?: string; actionId?: string; at?: number; ids?: string[]; to?: number; web?: 'yes' | 'no'; index?: number; accept?: boolean; canvas?: string }) => call<AgentState>('/agent', 'POST', body),
   // Авторские подборки — собираются руками (library/boards.json); у элемента — boards
   // Свой порядок в сетке — список id (library/order.json)
   order: () => call<string[]>('/order', 'GET'),
@@ -185,7 +191,7 @@ export const library = {
 // Материал — то, что читают, а не разглядывают: ролик YouTube, статья или заметка. У него выжимка вместо разбора картинки.
 // link — закладка: страница без текста статьи (Spotify, SoundCloud, Vimeo), обложка и плеер сайта, без выжимки
 export type CanvasOp = { op: 'add_node'; id?: string; type: string; position?: { x: number; y: number }; data?: Record<string, unknown> } | { op: 'update_node'; id: string; data: Record<string, unknown> } | { op: 'delete_node'; id: string } | { op: 'connect'; source: string; target: string } | { op: 'disconnect'; source: string; target: string }
-export type CanvasProposal = { id: string; by: string; at: number; note?: string; ops: CanvasOp[] }
+export type CanvasProposal = { id: string; by: string; via?: 'panel'; turn?: number; at: number; note?: string; ops: CanvasOp[] }
 export type CanvasData = { nodes: Array<Record<string, unknown>>; edges: Array<Record<string, unknown>>; rev?: number; proposals?: CanvasProposal[] }
 export type Kind = 'youtube' | 'article' | 'note' | 'link' | 'music' | 'canvas'
 export type Digest = { summary: string[]; apply: string[] }
@@ -203,7 +209,9 @@ export type Turn = { command: string; answer: string; at: number; question?: Age
   // Свои действия (№22): makeAction — агент заметил повтор просьбы и предлагает сделать её действием, madeAction — принято
   makeAction?: string; makeActionName?: string; madeAction?: string
   // Правка текста диффом (идея 55): новая выжимка или текст заметки на принятие; memoryUpdate — какую строку памяти уточняет remember
-  edit?: TextEdit; memoryUpdate?: string }
+  edit?: TextEdit; memoryUpdate?: string
+  // Холст: правки, предложенные агентом из панели; решение владелец принимает под ответом
+  canvasProposal?: { id: string; canvas: string; ops: number; status: 'pending' | 'applied' | 'declined' } }
 export type TextEdit = { target: 'note' | 'digest'; from: string; to: string; status: 'pending' | 'applied' | 'rejected' }
 export type MemoryItem = { id: string; text: string; at: number; from?: string; scope?: string } // scope: нет/«all» — везде, «app» — только агент Refkit, иначе папка проекта
 export type Insights = { at: number; summary: string; topics: Array<{ topic: string; text: string }> }

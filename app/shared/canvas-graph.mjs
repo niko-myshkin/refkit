@@ -1,6 +1,6 @@
 // Чистая логика графа холста — без чтения файлов и без модели, поэтому проверяется тестами.
 // Ноды и правила берутся из реестра (shared/canvas-nodes.mjs); library-plugin.ts держит только ввод-вывод и запуск.
-import { accepts, connectionError, isRunnable, nodeDef, portOf, runnableTypes, serverFields, stripDerived } from './canvas-nodes.mjs'
+import { accepts, arrowBetween, connectionError, isArrow, isRunnable, nodeDef, portOf, runnableTypes, serverFields, stripDerived } from './canvas-nodes.mjs'
 
 
 export const AGENT_TYPES = runnableTypes()
@@ -14,10 +14,13 @@ export const canvasNode = (data, id) => data.nodes.find((node) => String(node.id
 
 // Входы ноды: материалы-источники (карточка, подпись, подборка) — по связи в любую сторону; остальные — только если связь идёт в эту ноду
 // и реестр разрешает такой вход
+// Стрелки — смысл, не данные: входом не считаются (иначе стрелка «агент → карточка» сделала бы карточку его входом).
+// Рамка на входе раскрывается в то, что внутри неё (по положению, как читает доску MCP)
 export function canvasInputs(data, nodeId) {
   const self = canvasNode(data, nodeId)
   const found = []
   for (const edge of data.edges) {
+    if (isArrow(edge)) continue
     const other = edge.source === nodeId ? edge.target : edge.target === nodeId ? edge.source : undefined
     const node = data.nodes.find((item) => item.id === other)
     if (!node || found.includes(node)) continue
@@ -32,11 +35,28 @@ export function canvasInputs(data, nodeId) {
     seen.add(node.id)
     if (node.type === 'group' && node.data?.groupKind === 'list') {
       for (const memberId of node.data.contains ?? []) { const member = data.nodes.find((item) => item.id === memberId); if (member) take(member) }
+    } else if (node.type === 'frame') {
+      for (const member of data.nodes) if (member.id !== node.id && insideFrame(member, node)) take(member)
     } else expanded.push(node)
   }
   found.forEach(take)
   const at = (node) => [node.position?.y ?? 0, node.position?.x ?? 0]
   return expanded.sort((a, b) => at(a)[1] - at(b)[1] || at(a)[0] - at(b)[0]).map(withActive)
+}
+
+// Нода внутри рамки: центр ноды лежит в рамке (то же правило, что у MCP при чтении доски)
+const boxOf = (node) => ({ w: Number(node.width ?? node.measured?.width ?? 220), h: Number(node.height ?? node.measured?.height ?? 150) })
+export function insideFrame(node, frame) {
+  const n = boxOf(node), f = boxOf(frame)
+  const cx = (node.position?.x ?? 0) + n.w / 2, cy = (node.position?.y ?? 0) + n.h / 2, fx = frame.position?.x ?? 0, fy = frame.position?.y ?? 0
+  return cx >= fx && cx <= fx + f.w && cy >= fy && cy <= fy + f.h
+}
+
+// Стрелки между нодами из набора (входами агента): что владелец связал смыслом «из этого в это»
+export function arrowsAmong(data, nodes) {
+  const ids = new Set(nodes.map((node) => String(node.id)))
+  return data.edges.filter((edge) => isArrow(edge) && ids.has(String(edge.source)) && ids.has(String(edge.target)))
+    .map((edge) => ({ from: canvasNode(data, String(edge.source)), to: canvasNode(data, String(edge.target)) }))
 }
 
 // Версии результата: хронологически history[0…n-1] и текущий (последний) запуск. activeAt — какую версию читают соседи по цепочке; без него (или
@@ -125,27 +145,27 @@ export function applyOps(data, ops) {
   let counter = 0
   const newId = (type) => `ag-${type}-${Date.now().toString(36)}${(counter++).toString(36)}`
   for (const [index, op] of ops.entries()) {
-    const at = `правка ${index + 1} (${op.op})`
+    const at = `edit ${index + 1} (${op.op})`
     if (op.op === 'add_node') {
-      if (!nodeDef(op.type)) return { data, error: `${at}: нет типа «${op.type}»` }
-      if (nodeDef(op.type).legacy) return { data, error: `${at}: отдельной ноды «${nodeDef(op.type).label}» больше нет — результат лежит внутри ноды-действия` }
+      if (!nodeDef(op.type)) return { data, error: `${at}: no node type "${op.type}"` }
+      if (nodeDef(op.type).legacy) return { data, error: `${at}: there is no separate "${op.type}" node any more; the result lives inside the action node` }
       const id = op.id ?? newId(op.type)
-      if (canvasNode(next, id)) return { data, error: `${at}: нода «${id}» уже есть` }
+      if (canvasNode(next, id)) return { data, error: `${at}: node "${id}" already exists` }
       const def = nodeDef(op.type)
       next.nodes.push({ id, type: op.type, position: op.position ?? { x: 0, y: 0 }, ...sizeOf(op), data: stripDerived(op.type, op.data ?? (def.runnable ? { title: def.label, instr: '' } : {})) })
     } else if (op.op === 'update_node') {
       const node = canvasNode(next, op.id)
-      if (!node) return { data, error: `${at}: нет ноды «${op.id}»` }
+      if (!node) return { data, error: `${at}: no node "${op.id}"` }
       const allowed = new Set(nodeDef(node.type)?.fields.client ?? [])
       const bad = Object.keys(op.data ?? {}).find((key) => !allowed.has(key))
-      if (bad) return { data, error: `${at}: поле «${bad}» у «${node.type}» менять нельзя` }
-      if (op.position !== undefined && !validPosition(op.position)) return { data, error: `${at}: position должна быть { x, y } числами` }
-      if (op.data === undefined && op.position === undefined && !Object.keys(sizeOf(op)).length) return { data, error: `${at}: нечего менять (нужны data, position, width или height)` }
+      if (bad) return { data, error: `${at}: the field "${bad}" of "${node.type}" cannot be changed` }
+      if (op.position !== undefined && !validPosition(op.position)) return { data, error: `${at}: position must be { x, y } numbers` }
+      if (op.data === undefined && op.position === undefined && !Object.keys(sizeOf(op)).length) return { data, error: `${at}: nothing to change (data, position, width or height is needed)` }
       node.data = { ...node.data, ...(op.data ?? {}) }
       if (op.position) node.position = { x: op.position.x, y: op.position.y }
       Object.assign(node, sizeOf(op))
     } else if (op.op === 'delete_node') {
-      if (!canvasNode(next, op.id)) return { data, error: `${at}: нет ноды «${op.id}»` }
+      if (!canvasNode(next, op.id)) return { data, error: `${at}: no node "${op.id}"` }
       next.nodes = next.nodes.filter((node) => node.id !== op.id)
       next.edges = next.edges.filter((edge) => edge.source !== op.id && edge.target !== op.id)
     } else if (op.op === 'connect') {
@@ -153,13 +173,15 @@ export function applyOps(data, ops) {
       if (reason) return { data, error: `${at}: ${reason}` }
       const target = canvasNode(next, op.target)
       if (nodeDef(target.type)?.single) next.edges = next.edges.filter((edge) => edge.target !== op.target)
-      next.edges.push({ id: `e-${op.source}-${op.target}`, source: op.source, target: op.target })
+      next.edges.push({ id: `e-${op.source}-${op.target}`, source: op.source, target: op.target, ...(arrowBetween(canvasNode(next, op.source), target) ? { type: 'arrow' } : {}) })
     } else if (op.op === 'disconnect') {
       const before = next.edges.length
       next.edges = next.edges.filter((edge) => !(edge.source === op.source && edge.target === op.target))
-      if (next.edges.length === before) return { data, error: `${at}: такой связи нет` }
-    } else return { data, error: `${at}: неизвестная правка` }
+      if (next.edges.length === before) return { data, error: `${at}: no such link` }
+    } else return { data, error: `${at}: unknown edit` }
   }
+  // рамки идут первыми: при равном zIndex поздняя нода рисуется сверху, и рамка из предложения иначе перекрыла бы свои ноды
+  next.nodes = [...next.nodes.filter((node) => node.type === 'frame'), ...next.nodes.filter((node) => node.type !== 'frame')]
   return { data: next }
 }
 

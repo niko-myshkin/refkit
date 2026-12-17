@@ -4,12 +4,12 @@ export const imageExtensions = ['.png', '.jpg', '.jpeg', '.webp', '.gif']
 
 // null — годится; иначе понятная причина для агента
 export function imageFileProblem(path, ext, stat) {
-  if (!path || !path.startsWith('/')) return 'Нужен абсолютный путь к файлу (начинается с /).'
-  if (!stat) return `Файла нет: ${path}`
-  if (!stat.isFile) return `Это не файл: ${path}`
-  if (!imageExtensions.includes(String(ext).toLowerCase())) return `Расширение ${ext || '(нет)'} не подходит: принимаю ${imageExtensions.join(', ')}.`
-  if (stat.size === 0) return 'Файл пустой.'
-  if (stat.size > maxImageBytes) return `Файл ${Math.round(stat.size / 1048576)} МБ, предел ${maxImageBytes / 1048576} МБ.`
+  if (!path || !path.startsWith('/')) return 'An absolute file path is required (starting with /).'
+  if (!stat) return `No such file: ${path}`
+  if (!stat.isFile) return `Not a file: ${path}`
+  if (!imageExtensions.includes(String(ext).toLowerCase())) return `Extension ${ext || '(none)'} is not supported: use ${imageExtensions.join(', ')}.`
+  if (stat.size === 0) return 'The file is empty.'
+  if (stat.size > maxImageBytes) return `The file is ${Math.round(stat.size / 1048576)} MB, the limit is ${maxImageBytes / 1048576} MB.`
   return null
 }
 

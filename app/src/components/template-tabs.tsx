@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button'
 const PADDLE = 44, FADE = 22, KEYLINE_OPAQUE = 12, KEYLINE_FADE = 20
 
 // Полоса табов — управляемая: активный таб приходит снаружи. Её берут и главная приложения (TemplateTabs), и лендинг (там клик переключает сцену хиро)
-export function TemplateStrip({ items, active, onSelect }: { items: Array<{ key: string; label: string }>; active: string; onSelect: (key: string) => void }) {
+// markClass: цвет отметки активной вкладки; лендинг красит её в акцент бренда, в приложении она цвета текста
+export function TemplateStrip({ items, active, onSelect, markClass = 'bg-foreground' }: { items: Array<{ key: string; label: string }>; active: string; onSelect: (key: string) => void; markClass?: string }) {
   const current = items.find((item) => item.key === active) ?? items[0]
   const strip = useRef<HTMLDivElement>(null)
   const labels = useRef(new Map<string, HTMLElement>())
@@ -55,7 +56,7 @@ export function TemplateStrip({ items, active, onSelect }: { items: Array<{ key:
               </li>
             ))}
           </ul>
-          <span aria-hidden className="absolute bottom-0 h-px rounded-full bg-foreground transition-[left,width] duration-300 ease-out" style={{ left: mark.left, width: mark.width }} />
+          <span aria-hidden className={`absolute bottom-0 h-px rounded-full ${markClass} transition-[left,width] duration-300 ease-out`} style={{ left: mark.left, width: mark.width }} />
         </div>
       </div>
       <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-px rounded-full bg-line" style={{ maskImage: keyline, WebkitMaskImage: keyline }} />

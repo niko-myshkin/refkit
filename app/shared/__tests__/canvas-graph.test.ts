@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeData, applyOps, canvasInputs, choiceItems, mergeIncoming, mergeWithTrash, migrateResults, splitItems, upstreamActions, type CanvasData, type CNode } from '../canvas-graph.mjs'
+import { activeData, applyOps, arrowsAmong, canvasInputs, choiceItems, mergeIncoming, mergeWithTrash, migrateResults, splitItems, upstreamActions, type CanvasData, type CNode } from '../canvas-graph.mjs'
 
 const node = (id: string, type: string, data: Record<string, any> = {}, x = 0): CNode => ({ id, type, position: { x, y: 0 }, data })
 // материалы → действие (с результатом внутри) → выбор → экран
@@ -68,11 +68,11 @@ describe('граф холста', () => {
   })
   it('правки: неверные отклоняются целиком и по понятной причине', () => {
     const data = chain()
-    expect(applyOps(data, [{ op: 'add_node', type: 'агентик' }]).error).toMatch(/нет типа/)
-    expect(applyOps(data, [{ op: 'add_node', type: 'result' }]).error).toMatch(/больше нет/)
-    expect(applyOps(data, [{ op: 'connect', source: 'c', target: 'k' }]).error).toMatch(/не принимает/)
-    expect(applyOps(data, [{ op: 'connect', source: 's', target: 'a' }]).error).toMatch(/цикл/)
-    expect(applyOps(data, [{ op: 'update_node', id: 'a', data: { result: 'подделка' } }]).error).toMatch(/менять нельзя/)
+    expect(applyOps(data, [{ op: 'add_node', type: 'агентик' }]).error).toMatch(/no node type/)
+    expect(applyOps(data, [{ op: 'add_node', type: 'result' }]).error).toMatch(/any more/)
+    expect(applyOps(data, [{ op: 'connect', source: 'c', target: 'k' }]).error).toMatch(/does not accept/)
+    expect(applyOps(data, [{ op: 'connect', source: 's', target: 'a' }]).error).toMatch(/cycle/)
+    expect(applyOps(data, [{ op: 'update_node', id: 'a', data: { result: 'подделка' } }]).error).toMatch(/cannot be changed/)
     const mixed = applyOps(data, [{ op: 'add_node', id: 'ok', type: 'text' }, { op: 'connect', source: 'zzz', target: 'a' }])
     expect(mixed.error).toBeTruthy()
     expect(mixed.data).toBe(data) // ничего не применено
@@ -108,7 +108,7 @@ describe('размер и позиция в правках', () => {
     expect(result.data.nodes[0]).toMatchObject({ position: { x: 10, y: 20 }, width: 340, height: 180, data: { ref: 'ref-1' } })
   })
   it('update_node с пустой правкой или кривой позицией отказывает понятно', () => {
-    expect(applyOps(base as never, [{ op: 'update_node', id: 'c1' }]).error).toMatch(/нечего менять/)
+    expect(applyOps(base as never, [{ op: 'update_node', id: 'c1' }]).error).toMatch(/nothing to change/)
     expect(applyOps(base as never, [{ op: 'update_node', id: 'c1', position: { x: 'a' } }]).error).toMatch(/position/)
   })
 })
@@ -168,5 +168,35 @@ describe('корзина серверных полей', () => {
     expect(other.nodes[0].data!.result).toBeUndefined()
     const many = mergeWithTrash(Array.from({ length: 20 }, (_, at) => ready(`n${at}`)), [], {})
     expect(Object.keys(many.trash)).toHaveLength(12)
+  })
+})
+
+// Стрелки между материалами и рамка-вход (grill-canvas-arrows.md, 2026-11-20)
+describe('стрелки и рамка', () => {
+  const sized = (id: string, type: string, x: number, y: number, w = 100, h = 60, data: Record<string, any> = {}): CNode => ({ id, type, position: { x, y }, width: w, height: h, data })
+  const flow = (): CanvasData => ({
+    nodes: [sized('f', 'frame', 0, 0, 600, 200), sized('a', 'card', 20, 20), sized('b', 'card', 200, 20), sized('out', 'card', 900, 20), sized('ag', 'agent', 1200, 0, 300, 300, { instr: 'i' })],
+    edges: [],
+  })
+  it('карточка → карточка становится стрелкой, карточка → агент — связью-данными', () => {
+    const made = applyOps(flow(), [{ op: 'connect', source: 'a', target: 'b' }, { op: 'connect', source: 'a', target: 'ag' }])
+    expect(made.error).toBeUndefined()
+    expect(made.data.edges.map((e) => [e.source, e.target, e.type ?? 'data'])).toEqual([['a', 'b', 'arrow'], ['a', 'ag', 'data']])
+  })
+  it('стрелки могут замыкать круг: дорога назад во флоу', () => {
+    const made = applyOps(flow(), [{ op: 'connect', source: 'a', target: 'b' }, { op: 'connect', source: 'b', target: 'a' }])
+    expect(made.error).toBeUndefined()
+  })
+  it('стрелка не делает материал входом агента', () => {
+    const data = flow()
+    data.edges.push({ source: 'ag', target: 'out', type: 'arrow' })
+    expect(canvasInputs(data, 'ag')).toEqual([])
+  })
+  it('рамка на входе — всё, что внутри, и стрелки между этим', () => {
+    const data = flow()
+    data.edges.push({ source: 'f', target: 'ag' }, { source: 'a', target: 'b', type: 'arrow' })
+    const inputs = canvasInputs(data, 'ag')
+    expect(inputs.map((n) => n.id)).toEqual(['a', 'b'])
+    expect(arrowsAmong(data, inputs).map(({ from, to }) => [from?.id, to?.id])).toEqual([['a', 'b']])
   })
 })

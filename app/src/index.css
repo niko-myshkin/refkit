@@ -5,6 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  /* Рамка-этап на холсте: подложка, край и таб подписи (nodes.tsx FrameNode) */
+  --frame-bg-l: 0.95; --frame-bg-c: 0.012; --frame-bg-a: 0.8;
+  --frame-bd-l: 0.8; --frame-bd-c: 0.025; --frame-bd-a: 1;
+  --frame-tab-l: 0.9; --frame-tab-c: 0.03; --frame-tab-a: 1;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -62,7 +66,7 @@
   --z-toast: 130; /* всплывающие уведомления: над всем */
   --glass-bg: var(--popover); /* look & feel 2026-10-27: стекла нет — висящие панели сплошные, как у Doop (blur давал пятна). Токены оставлены: общая поверхность glass работает без правок */ /* «стекло» висящих панелей: цвет попапа на 70% и размытие фона за ним */
   --glass-blur: 0px;
-  --sidebar: oklch(0.985 0 0);
+  --sidebar: oklch(1 0 0);
   --canvas-bg: var(--background); /* фон холста нод: тот же цвет, что у шапки над ним, без шва */
   --bar-width: min(560px, 80vw); /* поле поиска в нижней панели */
   --canvas-gutter: 16px; /* боковой отступ везде одинаковый, как острова на холсте (владелец 2026-11-01); на главной шире, см. .library-canvas[data-home] в library.css */
@@ -81,6 +85,9 @@
 }
 
 .dark {
+  --frame-bg-l: 0.3; --frame-bg-c: 0.035; --frame-bg-a: 0.32;
+  --frame-bd-l: 0.42; --frame-bd-c: 0.05; --frame-bd-a: 0.7;
+  --frame-tab-l: 0.38; --frame-tab-c: 0.06; --frame-tab-a: 1;
   --background: oklch(0.191 0 0); /* look & feel 2026-10-27 (замер Doop): #141414 */
   --foreground: oklch(0.961 0 0); /* #f2f2f2 */
   --card: oklch(0.226 0 0); /* панели и карточки — #1c1c1c */

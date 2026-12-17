@@ -1,4 +1,3 @@
-import { RefkitMark } from '@/components/refkit-mark'
 import { useState, type ReactNode } from 'react'
 import { t, lang } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -87,7 +86,7 @@ export function AppSidebar({ canvases, currentCanvasId, onOpenCanvas, folders, c
         {/* Панель — постоянная узкая рейка из иконок с подсказками (владелец 2026-10-27): не сворачивается и не тянется.
             «R» — главная (владелец 2026-10-29): хронология открывается им, отдельного пункта нет; версии и «Система» — в меню профиля */}
         <button type="button" aria-label={t('Главная')} aria-current={timelineActive ? 'page' : undefined} onClick={go(onTimeline)} className={cn('flex h-8 items-center rounded-lg pr-2 text-sm font-medium outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:pr-0', timelineActive && 'bg-sidebar-accent')}>
-          <span className="grid size-8 shrink-0 place-items-center"><span className="flex size-[18px] translate-x-px items-center justify-center rounded-md bg-primary text-primary-foreground"><RefkitMark className="h-[11px] w-auto" /></span></span>
+          <span className="grid size-8 shrink-0 place-items-center"><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-[18px]" /></span>
           <span className="truncate group-data-[collapsible=icon]:hidden">{t('Главная')}</span>
         </button>
       </SidebarHeader>
@@ -98,7 +97,8 @@ export function AppSidebar({ canvases, currentCanvasId, onOpenCanvas, folders, c
         <SidebarGroup className="pt-0 pb-0">
           <SidebarMenu>
             {/* Порядок по сути продукта (скептик 2026-10-14): лента, память, граф — над деревом, чтобы длинное дерево их не вытесняло;
-                Полёт из меню выведен (эксперимент, в кейс — видео), Теги — к Корзине вниз, это обслуживание */}
+                Полёт из меню выведен (эксперимент, в кейс — видео), Теги — к Корзине вниз, это обслуживание.
+                Полная рейка возвращена 2026-12-02: в ролике и кейсе весь продукт, а не урезанный плагин */}
             {item(t('Граф'), Orbit, graphActive, onGraph)}
             <SidebarMenuItem>
               <SidebarMenuButton isActive={canvasActive} tooltip={t('Холст')} onClick={go(onCanvas)}><Network /><span>{t('Холст')}</span></SidebarMenuButton>

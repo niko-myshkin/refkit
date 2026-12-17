@@ -1,15 +1,56 @@
 import { useEffect, useState } from 'react'
-import { LogIn, Loader2 } from 'lucide-react'
+import { Check, Copy, LogIn, Loader2 } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
-import { library } from '@/lib/library'
+import { library, type ModelSettings } from '@/lib/library'
 
 // Ошибка агента. Если это слетевший вход (Claude Code или Codex), вместо сырого текста — понятная фраза и кнопка «Войти»:
 // сервер сам запускает вход CLI, браузер открывается на этой машине, кнопка ждёт, пока вход закончится
 const signedOut = /oauth|authenticat|not logged in|log ?in|sign ?in|unauthorized|401|expired/i
 const providerOf = (message: string): 'claude' | 'codex' => /codex|openai|gpt/i.test(message) ? 'codex' : 'claude'
 
+// Codex слишком старый для выбранной модели: под красной строкой — как выйти, не уходя в настройки.
+// Своя команда обновления в буфер и кнопки моделей Claude, которым Codex не нужен
+const UPGRADE = 'brew upgrade --cask codex'
+const outdatedCodex = (message: string) => message.includes(UPGRADE)
+
+function OutdatedCodexFix({ message, className }: { message: string; className?: string }) {
+  const [settings, setSettings] = useState<ModelSettings | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => { void library.settings().then(setSettings).catch(() => {}) }, [])
+  // Все модели приложения, кроме той, что сейчас назначена на разбор (она и упала). Основные — сразу, остальные за «Ещё»
+  const [all, setAll] = useState(false)
+  const others = (settings?.models ?? []).filter((model) => model.key !== settings?.assigned.digest)
+  const options = all ? others : others.filter((model) => !model.more)
+  const hidden = others.length - others.filter((model) => !model.more).length
+  const choose = (key: string) => { setPicked(key); void library.setModels({ digest: key, ask: key }).catch(() => setPicked(null)) }
+  const copy = () => void navigator.clipboard.writeText(UPGRADE).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
+  const label = options.find((model) => model.key === picked)?.label
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className={className ?? 'text-xs text-destructive'}>{t('Не получилось: {digestError}', { digestError: message })}</p>
+      {picked ? (
+        <span className="flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3.5" />{t('Модель — {name}. Запусти действие ещё раз', { name: label ?? '' })}</span>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {options.map((model) => (
+            <Button key={model.key} variant="outline" size="sm" onClick={() => choose(model.key)}>{model.label}</Button>
+          ))}
+          {!all && hidden > 0 && <Button variant="ghost" size="sm" onClick={() => setAll(true)}>{t('Ещё {count}', { count: hidden })}</Button>}
+          <Button variant="ghost" size="sm" onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? t('Скопировано') : t('Скопировать команду обновления')}</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AgentError({ message, className }: { message: string; className?: string }) {
+  if (outdatedCodex(message)) return <OutdatedCodexFix message={message} className={className} />
+  return <SignInError message={message} className={className} />
+}
+
+function SignInError({ message, className }: { message: string; className?: string }) {
   const [state, setState] = useState<'idle' | 'waiting' | 'done'>('idle')
   const provider = providerOf(message)
   useEffect(() => {

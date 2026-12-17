@@ -24,6 +24,8 @@ test('brandbook chooses lettering and palette before the book without extra gene
  const palette = chain.nodes.find((node) => node.id === 'a-palette')
  expect(lettering.data.brandVisual).toBe('wordmark')
  expect(lettering.data.autoPick).toBe(false)
+ expect(lettering.data.instr).toMatch(/CAPITAL LETTERS/)
+ expect(lettering.data.instr).not.toMatch(/keep the existing wordmark/i)
  expect(palette.data.pick).toBe(true)
  expect(palette.data.autoPick).toBe(false)
  expect(chain.nodes.map((node) => node.id)).toEqual(['t-brief', 'g-refs', 'a-lettering', 'a-palette', 'b-book'])

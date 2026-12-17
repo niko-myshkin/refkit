@@ -9,14 +9,14 @@ export const findSpace = (folders, name) => (folders ?? []).find((folder) => sam
 // Новая папка. Уже есть с таким именем — возвращаем её (повторный вызов ничего не плодит). parent — имя родителя
 export function addSpace(folders, name, parentName, now = Date.now()) {
   const clean = String(name ?? '').trim()
-  if (!clean) return { error: 'Пустое название.' }
+  if (!clean) return { error: 'The name is empty.' }
   const exists = findSpace(folders, clean)
   if (exists) return { folders, folder: exists, created: false }
   let parent
   if (parentName) {
     parent = findSpace(folders, parentName)
-    if (!parent) return { error: `Родительской папки «${parentName}» нет.` }
-    if (parent.inbox) return { error: 'Во «Входящие» вложенные папки не заводятся.' }
+    if (!parent) return { error: `No parent folder "${parentName}".` }
+    if (parent.inbox) return { error: 'Folders cannot be nested inside the Inbox.' }
   }
   const folder = { id: `f-${now}`, name: clean, ...(parent ? { parent: parent.id } : {}) }
   return { folders: [...(folders ?? []), folder], folder, created: true }

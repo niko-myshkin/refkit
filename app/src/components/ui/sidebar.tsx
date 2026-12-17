@@ -242,7 +242,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-container group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-inset group-data-[variant=floating]:ring-foreground/10"
+          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-container group-data-[variant=floating]:shadow-lg group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-foreground/10"
         >
           {children}
         </div>

@@ -44,9 +44,9 @@ describe('реестр нод', () => {
   it('connectionError объясняет отказ', () => {
     const a = n('a', 'agent'), c = n('c', 'card'), k = n('k', 'choice')
     expect(connectionError(c, a, [])).toBeNull()
-    expect(connectionError(c, k, [])).toMatch(/не принимает/)
-    expect(connectionError(a, a, [])).toMatch(/сама с собой/)
-    expect(connectionError(a, k, [{ source: 'k', target: 'a' }])).toMatch(/цикл/)
+    expect(connectionError(c, k, [])).toMatch(/does not accept/)
+    expect(connectionError(a, a, [])).toMatch(/itself/)
+    expect(connectionError(a, k, [{ source: 'k', target: 'a' }])).toMatch(/cycle/)
   })
   it('stripDerived убирает серверные и вычисляемые поля, у результата — всё', () => {
     const clean = stripDerived('agent', { title: 'T', instr: 'x', model: 'm', status: 'ready', result: 'R', stale: true, history: [] })
@@ -56,7 +56,7 @@ describe('реестр нод', () => {
     expect(derivedFields('agent')).toContain('ranHash')
   })
   it('подписи для агента', () => {
-    expect(mcpLabel('choice')).toBe('выбор')
+    expect(mcpLabel('choice')).toBe('choice')
     expect(mcpLabel('unknown')).toBe('unknown')
   })
 })

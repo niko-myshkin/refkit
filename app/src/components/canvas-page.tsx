@@ -4,20 +4,19 @@ import { createPortal } from 'react-dom'
 import { compact, useMinWidth } from '@/lib/breakpoints'
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CodeBlock, CodeBlockCopyButton } from '@/components/ai-elements/code-block'
-import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Canvas } from '@/components/ai-elements/canvas'
 import { Connection } from '@/components/ai-elements/connection'
 import { Panel } from '@/components/ai-elements/panel'
 import dagre from '@dagrejs/dagre'
-import { X, Library, LocateFixed, Map as MapIcon, Redo2, FolderOpen, Layers, ListPlus, Scissors, AlignHorizontalDistributeCenter, ArrowLeft, ChevronRight, Undo2, Bot, Plus, Play, Square, Copy, Image as ImageIcon, Images, ListChecks, PanelTop, MousePointer2, Shapes, Trash2, Type, MessageSquarePlus, Download } from 'lucide-react'
+import { X, Library, LocateFixed, Redo2, FolderOpen, Layers, ListPlus, Scissors, AlignHorizontalDistributeCenter, ArrowLeft, ChevronRight, Undo2, Bot, Plus, Play, Square, Copy, Image as ImageIcon, Images, ListChecks, PanelTop, MousePointer2, Shapes, Trash2, Type, MessageSquarePlus, Download } from 'lucide-react'
 import { Toolbar } from '@/components/ai-elements/toolbar'
-import { applyEdgeChanges, applyNodeChanges, MiniMap, Position, useKeyPress, useStore, useViewport, ReactFlowProvider, SelectionMode, useNodesInitialized, useReactFlow, type Edge, type EdgeChange, type Node, type NodeChange } from '@xyflow/react'
+import { applyEdgeChanges, applyNodeChanges, Position, useKeyPress, useStore, useViewport, ReactFlowProvider, SelectionMode, useNodesInitialized, useReactFlow, type Edge, type EdgeChange, type Node, type NodeChange } from '@xyflow/react'
 import '@xyflow/react/dist/base.css'
 import { Button } from '@/components/ui/button'
-import { NodePreview } from '@/components/canvas/node-preview'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { ViewerShell } from '@/components/viewer-shell'
-import { ZoomIsland } from '@/components/zoom-island'
 import { MemoryPanel } from '@/components/canvas/memory-panel'
 import { CommentsPanel, type CommentGroup } from '@/components/canvas/comments-panel'
 import { CARDS_MIME, MaterialPicker } from '@/components/canvas/material-picker'
@@ -31,11 +30,13 @@ import { library, SNAPSHOT, type ActionItem, type CanvasData, type ModelSettings
 import { notify } from '@/lib/notify'
 import { cn } from '@/lib/utils'
 import { applyOps } from '../../shared/canvas-graph.mjs'
+import { REPLAY, replayNodes, useReplay } from './canvas/replay'
 import { hypothesisChain } from '../../shared/hypothesis-template.mjs'
 import { productLandingChain } from '../../shared/product-landing-template.mjs'
 import { landingReferenceChain } from '../../shared/landing-reference-template.mjs'
 import { brandbookChain } from '../../shared/brandbook-template.mjs'
-import { accepts, connectionError, derivedFields, stripDerived } from '../../shared/canvas-nodes.mjs'
+import { postChain } from '../../shared/post-chain-template.mjs'
+import { accepts, arrowBetween, connectionError, derivedFields, isArrow, stripDerived } from '../../shared/canvas-nodes.mjs'
 import { t } from '@/lib/i18n'
 import { Tip, barButton, barClass, type CanvasItem, cardWidth, portOf, PORT_VAR, ratioOf, type Env, CanvasEnv, PRESETS, SCREEN_INSTR, TEMPLATES, TEMPLATE_STAGES, edgeTypes, nodeTypes, edgeOptions } from './canvas/nodes'
 // Страница холста (grill-canvas.md): доска на React Flow. Карточки — живые ссылки на материалы (название и обложка берутся
@@ -66,21 +67,26 @@ const sizeOf = (node: Node) => ({ w: node.width ?? (node.measured?.width ?? card
 // Что уходит на сервер: только данные узла, без служебных полей React Flow (выделение, замеры, перетаскивание)
 const isGhost = (node: Node) => (node.data as { ghost?: boolean } | undefined)?.ghost === true
 const plain = (node: Node) => ({ id: node.id, type: node.type, position: node.position, width: node.width ?? node.measured?.width, height: node.height ?? node.measured?.height, zIndex: node.zIndex, data: stripDerived(node.type, { ...node.data, fresh: undefined }) })
-const plainEdge = (edge: Edge) => ({ id: edge.id, source: edge.source, target: edge.target })
+// Стрелка хранит свой тип (grill-canvas-arrows.md); у связи-данных тип не пишется — вид задаётся при показе
+const plainEdge = (edge: Edge) => ({ id: edge.id, source: edge.source, target: edge.target, ...(isArrow(edge) ? { type: 'arrow' } : {}) })
 
-// Масштаб снизу справа, как у Magnific: проценты открывают меню (приблизить, отдалить, 100 %, вместить D, к выбранному F); рядом кнопка миникарты
-function ZoomMenu({ map, onMap }: { map: boolean; onMap: () => void }) {
+// Масштаб — в правом верхнем острове рядом с действиями: проценты открывают меню (приблизить, отдалить, 100 %, вместить D, к выбранному F).
+// Отдельным компонентом, чтобы на каждый кадр зума перерисовывалась только эта кнопка, а не вся страница.
+function ZoomMenu() {
   const { zoom } = useViewport()
   const { zoomIn, zoomOut, zoomTo, fitView } = useReactFlow()
   const selected = useStore((state) => [...state.nodeLookup.values()].filter((node) => node.selected).map((node) => ({ id: node.id })))
   return (
-    <Panel position="bottom-right" className="!m-4 !border-0 !bg-transparent !p-0 !shadow-none !overflow-visible !right-[var(--agent-overlay-w,0px)]">
-      <ZoomIsland percent={Math.round(zoom * 100)} onZoomIn={() => void zoomIn({ duration: 200 })} onZoomOut={() => void zoomOut({ duration: 200 })} onReset={() => void zoomTo(1, { duration: 200 })}
-        leading={<Tooltip><TooltipTrigger asChild><Button variant={map ? 'secondary' : 'ghost'} size="icon" aria-label={t('Миникарта')} aria-pressed={map} onClick={onMap}><MapIcon /></Button></TooltipTrigger><TooltipContent>{t('Миникарта')}</TooltipContent></Tooltip>}>
-          <DropdownMenuItem onSelect={() => void fitView({ maxZoom: 1, padding: 0.2, duration: 300 })}>{t('Вместить всё')}<DropdownMenuShortcut>D</DropdownMenuShortcut></DropdownMenuItem>
-          <DropdownMenuItem disabled={!selected.length} onSelect={() => void fitView({ nodes: selected, maxZoom: 1.5, padding: 0.3, duration: 300 })}>{t('К выбранному')}<DropdownMenuShortcut>F</DropdownMenuShortcut></DropdownMenuItem>
-      </ZoomIsland>
-    </Panel>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="lg" className="h-8 gap-1 px-2 text-xs tabular-nums" aria-label={t('Масштаб')}>{Math.round(zoom * 100)}%</Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuItem onSelect={() => void zoomIn({ duration: 200 })}>{t('Приблизить')}<DropdownMenuShortcut>⌘ +</DropdownMenuShortcut></DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void zoomOut({ duration: 200 })}>{t('Отдалить')}<DropdownMenuShortcut>⌘ −</DropdownMenuShortcut></DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void zoomTo(1, { duration: 200 })}>{t('Масштаб 100 %')}<DropdownMenuShortcut>⌘ 0</DropdownMenuShortcut></DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void fitView({ maxZoom: 1, padding: 0.2, duration: 300 })}>{t('Вместить всё')}<DropdownMenuShortcut>D</DropdownMenuShortcut></DropdownMenuItem>
+        <DropdownMenuItem disabled={!selected.length} onSelect={() => void fitView({ nodes: selected, maxZoom: 1.5, padding: 0.3, duration: 300 })}>{t('К выбранному')}<DropdownMenuShortcut>F</DropdownMenuShortcut></DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 // «К доске» — появляется внизу по центру, когда все ноды ушли за кадр (как Recenter у Magnific)
@@ -97,7 +103,7 @@ function Recenter() {
     return true
   })
   if (!away) return null
-  return <Panel position="bottom-center" className="!mb-20 !p-1"><Button variant="ghost" size="sm" className="gap-1.5" onClick={() => void fitView({ maxZoom: 1, padding: 0.2, duration: 300 })}><LocateFixed />{t('К доске')}</Button></Panel>
+  return <Panel position="bottom-center" className="!mb-20 !p-1 !bottom-[var(--agent-sheet-h,0px)]"><Button variant="ghost" size="sm" className="gap-1.5" onClick={() => void fitView({ maxZoom: 1, padding: 0.2, duration: 300 })}><LocateFixed />{t('К доске')}</Button></Panel>
 }
 export const CanvasPage = (props: Props) => <ReactFlowProvider><Board key={props.id} {...props} /></ReactFlowProvider>
 
@@ -343,8 +349,8 @@ function Board(props: Props) {
   }, [])
   const wideScreen = useMinWidth(compact)
   const [phoneHint, setPhoneHint] = useState(true) // в снимке на телефоне: холст из нод неудобен, подсказываем
+  const railRef = useRef<HTMLDivElement>(null) // рейка инструментов: к ней привязана панель «Добавить ноду»
   const [pickerOpen, setPickerOpen] = useState(false) // окно «Материал из библиотеки» (из «+», клавиша M)
-  const [map, setMap] = useState(false)
   // Папки и подборки для полки: по клику или перетаскиванием попадают на холст одной нодой
   // Spotlight (N, / или правый клик; Space занят навигацией, как в Figma): палитра нод; открывается и «потянул связь в пустое место» — тогда в ней только совместимые ноды, выбранная ставится и соединяется
   const [spot, setSpot] = useState<{ at?: { x: number; y: number }; from?: string; to?: string } | null>(null)
@@ -431,9 +437,10 @@ function Board(props: Props) {
     rev.current = data.rev
     setProposals(data.proposals ?? [])
     // агентные ноды — компактные таблетки: размер задаёт сама нода, а не сохранённые 340×340
-    setNodes(data.nodes.map((node) => { const agent = (node.type === 'agent' || node.type === 'screen' || node.type === 'image' || node.type === 'choice' || node.type === 'group') && !(node.data as { sized?: boolean } | undefined)?.sized; return { ...node, type: String(node.type ?? 'card'), ...(agent ? { width: undefined, height: undefined } : {}) } }) as Node[])
+    // рамки рисуются под нодами: при равном zIndex сверху оказывается тот, кто позже в массиве (рамки из предложения агента приходят после нод)
+    setNodes([...data.nodes.filter((node) => node.type === 'frame'), ...data.nodes.filter((node) => node.type !== 'frame')].map((node) => { const agent = (node.type === 'agent' || node.type === 'screen' || node.type === 'image' || node.type === 'choice' || node.type === 'group') && !(node.data as { sized?: boolean } | undefined)?.sized; return { ...node, type: String(node.type ?? 'card'), ...(agent ? { width: undefined, height: undefined } : {}) } }) as Node[])
     // у нод по одной точке входа и выхода (как в AI Elements): старые id точек (right, out, in) отбрасываем
-    setEdges(data.edges.map((edge) => ({ ...edge, ...edgeOptions, sourceHandle: undefined, targetHandle: undefined })) as Edge[])
+    setEdges(data.edges.map((edge) => ({ ...edge, ...edgeOptions, ...(isArrow(edge) ? { type: 'arrow' } : {}), sourceHandle: undefined, targetHandle: undefined })) as Edge[])
   }
   useEffect(() => {
     let live = true
@@ -464,6 +471,7 @@ function Board(props: Props) {
   // Снимок доски считаем не на каждый кадр перетаскивания, а один раз после паузы (или при уходе со страницы): на большой доске это главная трата
   const commit = useCallback(() => {
     if (saved.current === null) return // доска ещё не загружена: пустое состояние нельзя писать поверх сохранённого
+    if (REPLAY) return // проигрыш ролика ничего не сохраняет
     const realNodes = nodesRef.current.filter((node) => !isGhost(node)), realEdges = edgesRef.current.filter((edge) => !edge.id.startsWith('ghost-'))
     const data = { nodes: realNodes.map(plain), edges: realEdges.map(plainEdge) }
     if (JSON.stringify(data) === saved.current) return
@@ -552,13 +560,15 @@ function Board(props: Props) {
   const [dropFolder, setDropFolder] = useState<string | null>(null)
   const selectedIds = nodes.filter((node) => node.selected).map((node) => node.id)
   // Участники свёрнутого списка прячутся (вместе с их связями — это делает сама доска); развёрнутого — видны
+  const replay = useReplay(setViewport)
   const shownNodes = useMemo(() => {
-    const hidden = new Set(nodes.flatMap((node) => node.type === 'group' && (node.data as { groupKind?: string; open?: boolean }).groupKind === 'list' && !(node.data as { open?: boolean }).open ? ((node.data as { contains?: string[] }).contains ?? []) : []))
-    const base = hidden.size ? nodes.map((node) => hidden.has(node.id) ? { ...node, hidden: true } : node) : nodes
+    const list = REPLAY ? replayNodes(nodes, replay) : nodes
+    const hidden = new Set(list.flatMap((node) => node.type === 'group' && (node.data as { groupKind?: string; open?: boolean }).groupKind === 'list' && !(node.data as { open?: boolean }).open ? ((node.data as { contains?: string[] }).contains ?? []) : []))
+    const base = hidden.size ? list.map((node) => hidden.has(node.id) ? { ...node, hidden: true } : node) : list
     return dropFolder ? base.map((node) => node.id === dropFolder ? { ...node, className: 'rounded-lg ring-2 ring-primary' } : node) : base
-  }, [nodes, dropFolder])
+  }, [nodes, dropFolder, replay])
   const multi = selectedIds.length > 1
-  const anyRunning = nodes.some((node) => (node.type === 'agent' || node.type === 'screen' || node.type === 'image') && (node.data.status === 'running' || node.data.status === 'pending'))
+  const anyRunning = (REPLAY ? shownNodes : nodes).some((node) => (node.type === 'agent' || node.type === 'screen' || node.type === 'image') && (node.data.status === 'running' || node.data.status === 'pending'))
   useEffect(() => {
     if (!anyRunning) return
     const timer = setInterval(() => { void library.canvas(id).then((data) => mergeServer(data.nodes)).catch(() => {}) }, 1500)
@@ -588,6 +598,7 @@ function Board(props: Props) {
   }
   // «Запустить всё» / «Запустить отсюда»: сервер ведёт очередь, свежие ноды пропускает; кнопка владельца остаётся единственным способом запуска
   const runPlan = async (mode: 'all' | 'downstream', nodeId = '') => {
+    if (REPLAY) return // в проигрыше ролика запуск не идёт на сервер: статусы ставит сцена
     try { await saveNow(); await library.runCanvasNode(id, nodeId, mode); await library.canvas(id).then((data) => mergeServer(data.nodes)) }
     catch (error) { if (!stale(error)) notify(t('Не удалось запустить цепочку')) }
   }
@@ -668,9 +679,19 @@ function Board(props: Props) {
       link.click(); URL.revokeObjectURL(link.href)
     } catch { notify(t('Не удалось собрать PDF')) }
   }
-  const copyForAgent = (nodeId: string) => {
+  // «Копировать картинкой»: сервер снимает всю страницу экрана в PNG, она ложится в буфер обмена.
+  // clipboard.write зовётся сразу в обработчике, а байты приходят обещанием: иначе Safari и Chrome теряют жест пользователя
+  const copyImage = (nodeId: string) => {
+    const png = fetch(`/api/library/canvas/${id}/png`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ node: nodeId }) })
+      .then(async (response) => { if (!response.ok) throw new Error('png'); return new Blob([await response.arrayBuffer()], { type: 'image/png' }) })
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).then(() => notify(t('Скопировано'))).catch(() => notify(t('Не удалось скопировать картинку')))
+  }
+  const copyForAgent = async (nodeId: string) => {
     const { node, data, title, text, card } = nodeContent(nodeId)
     if (!node) return
+    // Агент подключён по MCP: хватает одной ссылки, он прочитает ноду сам (refkit_read); пути к файлам и текст целиком — только без MCP
+    const mcp = await fetch('/api/library/mcp').then((response) => response.json() as Promise<{ connected?: boolean }>).catch(() => ({ connected: false }))
+    if (mcp.connected) { void navigator.clipboard.writeText(`refkit:canvas/${id}#${nodeId}`).then(() => notify(t('Скопировано — вставь агенту'))).catch(() => notify(t('Не удалось скопировать'))); return }
     const sources = ((node.data.inputRefs as string[] | undefined) ?? []).map((ref) => byId.get(ref)).filter(Boolean).map((item) => `- ${item!.title} (refkit:card/${item!.id})`)
     const tail = [sources.length ? t('Источники:') + `\n${sources.join('\n')}` : '', t('Холст: refkit:canvas/{id} · эта нода: refkit:canvas/{id}#{nodeId}', { id, nodeId })]
     const put = (parts: string[]) => void navigator.clipboard.writeText(parts.filter((line, index, list) => line !== '' || list[index - 1] !== '').join('\n')).then(() => notify(t('Скопировано — вставь агенту'))).catch(() => notify(t('Не удалось скопировать')))
@@ -740,7 +761,7 @@ function Board(props: Props) {
       } catch { notify(t('Не удалось показать запрос')) }
     })()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const env = useMemo<Env>(() => ({ expandedId, collapse: () => { setExpandedId(null); setTool('select') }, editText: (nodeId, from, to) => { void saveNow().then(() => library.editCanvasText(id, nodeId, from, to)).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch((error) => notify((error as Error).message)) }, toggleComment: () => setTool(tool === 'comment' ? 'select' : 'comment'), fitHeight, downloadPdf: (nodeId) => void downloadPdf(nodeId), runAfter: (nodeId) => void runAfter(nodeId), refine: (nodeId, text) => void refine(nodeId, text), activate: (nodeId, index) => activate(nodeId, index), redoItem: (choiceId, index) => void redoItem(choiceId, index), commenting: tool === 'comment', apply: (nodeId) => void applyEdits(nodeId), items: byId, open: onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, models: modelList?.models ?? [], defaultModel: modelList?.models.find((model) => model.key === modelList.assigned.ask)?.label ?? '', expand: expandNode, copyForAgent, multi, addInput: (nodeId) => { const node = nodesRef.current.find((item) => item.id === nodeId); if (node) setSpot({ to: nodeId, at: { x: node.position.x - 180, y: node.position.y + (node.measured?.height ?? 320) / 2 } }) }, placeCard, removeFromGroup: (groupId, itemId) => removeFromGroupRef.current(groupId, itemId), ungroup: (listId) => ungroupRef.current(listId), toggleList: (listId) => toggleListRef.current(listId), addToFolder: (folderId) => onAddToFolder?.(folderId), run: (nodeId) => void runNode(nodeId), runFrom: (nodeId) => void runPlan('downstream', nodeId), runAll: () => void runPlan('all'), stop: stopNode, save: saveNode, download: downloadScreen, restore: restoreVersion, setKind: (nodeId, kind) => { mark(); setNodes((list) => list.map((node) => node.id === nodeId ? { ...node, type: kind, data: kind === 'screen' ? { designSystem: 'fluid', ...node.data, ...((node.data as { instr?: string }).instr ? {} : { instr: SCREEN_INSTR }) } : node.data } : node)) }, actions, manage: () => { flush(); onManageActions?.() } }), [byId, onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, actions, onManageActions, modelList, multi, tool, expandedId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const env = useMemo<Env>(() => ({ expandedId, collapse: () => { setExpandedId(null); setTool('select') }, editText: (nodeId, from, to) => { void saveNow().then(() => library.editCanvasText(id, nodeId, from, to)).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch((error) => notify((error as Error).message)) }, toggleComment: () => setTool(tool === 'comment' ? 'select' : 'comment'), fitHeight, downloadPdf: (nodeId) => void downloadPdf(nodeId), copyImage, runAfter: (nodeId) => void runAfter(nodeId), refine: (nodeId, text) => void refine(nodeId, text), activate: (nodeId, index) => activate(nodeId, index), redoItem: (choiceId, index) => void redoItem(choiceId, index), commenting: tool === 'comment', apply: (nodeId) => void applyEdits(nodeId), items: byId, open: onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, models: modelList?.models ?? [], defaultModel: modelList?.models.find((model) => model.key === modelList.assigned.ask)?.label ?? '', expand: expandNode, copyForAgent, multi, addInput: (nodeId) => { const node = nodesRef.current.find((item) => item.id === nodeId); if (node) setSpot({ to: nodeId, at: { x: node.position.x - 180, y: node.position.y + (node.measured?.height ?? 320) / 2 } }) }, placeCard, removeFromGroup: (groupId, itemId) => removeFromGroupRef.current(groupId, itemId), ungroup: (listId) => ungroupRef.current(listId), toggleList: (listId) => toggleListRef.current(listId), addToFolder: (folderId) => onAddToFolder?.(folderId), run: (nodeId) => void runNode(nodeId), runFrom: (nodeId) => void runPlan('downstream', nodeId), runAll: () => void runPlan('all'), stop: stopNode, save: saveNode, download: downloadScreen, restore: restoreVersion, setKind: (nodeId, kind) => { mark(); setNodes((list) => list.map((node) => node.id === nodeId ? { ...node, type: kind, data: kind === 'screen' ? { designSystem: 'fluid', ...node.data, ...((node.data as { instr?: string }).instr ? {} : { instr: SCREEN_INSTR }) } : node.data } : node)) }, actions, manage: () => { flush(); onManageActions?.() } }), [byId, onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, actions, onManageActions, modelList, multi, tool, expandedId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = (node: Omit<Node, 'id'>) => { mark(); setNodes((list) => [...list.map((item) => ({ ...item, selected: false })), { ...node, id: `n-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, selected: true } as Node]) }
   // Бросить материал на ноду-папку: он переезжает в эту папку (как «Переместить в…» в библиотеке). Работает и для карточки на холсте, и для материала с полки
@@ -863,7 +884,9 @@ function Board(props: Props) {
     const brandRefs = async () => { const shelf = (await library.boards().catch(() => [])).find((board) => board.shelf); return shelf?.order?.length ? { kind: 'board' as const, key: shelf.name, name: t('Пины') } : await folder(t('Референсы')) }
     let chain: ReturnType<typeof hypothesisChain>
     try {
-      chain = key === 'brandbook'
+      chain = key === 'post'
+        ? postChain({ line: 'post about Refkit: I type one line, a chain of agents drafts this post, I pick at each fork', refs: await brandRefs() })
+        : key === 'brandbook'
         ? brandbookChain({ brief: t('Name: название бренда\nWhat it is: что это, два предложения\nFor whom: для кого\n\nПоложи референсы в папку «{refs}» слева. Выбери начертание, затем палитру и пару шрифтов. Брендбук использует первую букву выбранного вордмарка как знак.', { refs: t('Референсы') }), refs: await brandRefs() })
         : key === 'landing-reference'
         ? landingReferenceChain({ notes: t('Пара слов о продукте своими словами: что это, для кого и в каком порядке рассказывать. Документы положи рядом подписями и соедини с паспортом; в папку снимков — красивые кадры продукта, страница соберётся из них.'), shots: await folder(t('Снимки продукта')), refs: await folder(t('Референс лендинга')) })
@@ -931,6 +954,7 @@ function Board(props: Props) {
     { key: 'screen', group: t('Ноды'), label: t('Экран'), hint: t('рисует страницу по входам'), type: 'screen', data: { title: t('Экран'), instr: SCREEN_INSTR, designSystem: 'fluid' } },
     { key: 'image', group: t('Ноды'), label: t('Картинка'), hint: t('рисует картинку по входам (ChatGPT)'), type: 'image', data: { title: t('Картинка'), instr: '' } },
     { key: 'choice', group: t('Ноды'), label: t('Выбор'), hint: t('ты отмечаешь вариант, дальше только он'), type: 'choice', data: { title: t('Выбор') } },
+    { key: 'disk', group: t('Ноды'), label: t('Папка на диске'), hint: t('файлы папки на вход, читаются при запуске'), type: 'group', width: 360, height: 220, data: { groupKind: 'disk', name: t('Папка проекта'), path: '', exclude: [], off: [] } },
     { key: 'text', group: t('Ноды'), label: t('Подпись'), hint: t('твой текст на вход'), type: 'text', width: 200, height: 80, data: { text: '', fresh: true } },
     ...TEMPLATES.map((template) => ({ key: `template-${template.key}`, group: t('Шаблоны'), label: template.label, hint: template.hint, type: 'chain', data: { template: template.key } })),
     ...actions.map((action) => ({ key: `skill-${action.id}`, group: t('Умения'), label: action.name ?? action.text.slice(0, 32), hint: t('агент с этой инструкцией'), type: 'agent', data: { title: action.name ?? t('Умение'), instr: action.text, actionId: action.id } })),
@@ -1013,31 +1037,53 @@ function Board(props: Props) {
     setNodes((list) => {
       const real = list.filter((node) => !isGhost(node))
       if (!ghostOn || !proposal) return real
-      const base = { nodes: real.map((node) => ({ id: node.id, type: node.type, position: node.position, data: node.data as Record<string, unknown> })), edges: edgesRef.current.filter((edge) => !edge.id.startsWith('ghost-')).map((edge) => ({ source: edge.source, target: edge.target })) }
+      const base = { nodes: real.map((node) => ({ id: node.id, type: node.type, position: node.position, data: node.data as Record<string, unknown> })), edges: edgesRef.current.filter((edge) => !edge.id.startsWith('ghost-')).map((edge) => ({ source: edge.source, target: edge.target, ...(isArrow(edge) ? { type: 'arrow' } : {}) })) }
       const result = applyOps(base as never, proposal.ops as never)
       if (result.error) return real
       const known = new Set(real.map((node) => node.id))
-      return [...real, ...result.data.nodes.filter((node) => !known.has(node.id)).map((node) => ({ ...node, type: String(node.type), draggable: false, selectable: false, connectable: false, deletable: false, focusable: false, className: 'pointer-events-none opacity-60 [&>div]:outline-2 [&>div]:outline-dashed [&>div]:outline-port-text/60', data: { ...node.data, ghost: true } }) as Node)]
+      return [...real, ...result.data.nodes.filter((node) => !known.has(node.id)).map((node) => ({ ...node, type: String(node.type), draggable: false, selectable: false, connectable: false, deletable: false, focusable: false, className: 'pointer-events-none opacity-60 [&>div]:rounded-lg [&>div]:outline-2 [&>div]:outline-dashed [&>div]:outline-port-text/60', data: { ...node.data, ghost: true } }) as Node)]
     })
     setEdges((list) => {
       const real = list.filter((edge) => !edge.id.startsWith('ghost-'))
       if (!ghostOn || !proposal) return real
-      const base = { nodes: nodesRef.current.filter((node) => !isGhost(node)).map((node) => ({ id: node.id, type: node.type, position: node.position, data: node.data as Record<string, unknown> })), edges: real.map((edge) => ({ source: edge.source, target: edge.target })) }
+      const base = { nodes: nodesRef.current.filter((node) => !isGhost(node)).map((node) => ({ id: node.id, type: node.type, position: node.position, data: node.data as Record<string, unknown> })), edges: real.map((edge) => ({ source: edge.source, target: edge.target, ...(isArrow(edge) ? { type: 'arrow' } : {}) })) }
       const result = applyOps(base as never, proposal.ops as never)
       if (result.error) return real
       const known = new Set(real.map((edge) => `${edge.source}>${edge.target}`))
       return [...real, ...result.data.edges.filter((edge) => !known.has(`${edge.source}>${edge.target}`)).map((edge) => ({ id: `ghost-${edge.source}-${edge.target}`, source: String(edge.source), target: String(edge.target), type: 'ghost', selectable: false, focusable: false }) as Edge)]
     })
   }, [ghostOn, proposal?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const resolveProposal = async (action: 'accept' | 'decline') => {
-    if (!proposal) return
+  const resolveProposal = async (action: 'accept' | 'decline', target = proposal) => {
+    if (!target) return
     try {
       if (action === 'accept') { await saveNow(); mark() }
-      const data = await library.resolveCanvasProposal(id, proposal.id, action)
+      const data = await library.resolveCanvasProposal(id, target.id, action)
       if (action === 'accept') { saved.current = null; applyBoard(data); notify(t('Правки агента применены. ⌘Z отменит')) } else setProposals(data.proposals ?? [])
       setGhostOn(false)
     } catch (error) { if (!stale(error)) notify((error as Error).message || t('Не удалось применить предложение')) }
   }
+  // Предложение из панели агента: призраки показываются сразу, решение приходит из панели событием (плашки над холстом для него нет)
+  const fromPanel = proposal?.via === 'panel'
+  useEffect(() => { if (REPLAY) setGhostOn(Boolean(replay.ghosts)) }, [replay.ghosts]) // проигрыш: призраки включает сцена
+  useEffect(() => {
+    if (!fromPanel || REPLAY) return
+    setGhostOn(true)
+    // Призраки меряются после первой отрисовки: вписываем дважды, второй раз — когда размеры всех точно известны
+    const fit = () => { const under = parseFloat(document.documentElement.style.getPropertyValue('--agent-overlay-w')) || 0; const sheet = parseFloat(document.documentElement.style.getPropertyValue('--agent-sheet-h')) || 0; void fitRef.current({ maxZoom: 1, padding: { top: '96px', left: '96px', bottom: `${96 + sheet}px`, right: `${under + 48}px` }, duration: 300 }) }
+    const timers = [setTimeout(fit, 500), setTimeout(fit, 1400)]
+    return () => timers.forEach(clearTimeout)
+  }, [fromPanel, proposal?.id])
+  const resolveRef = useRef(resolveProposal)
+  resolveRef.current = resolveProposal
+  useEffect(() => {
+    const onDecide = (event: Event) => {
+      const detail = (event as CustomEvent<{ id: string; action: 'accept' | 'decline' }>).detail
+      const target = proposals.find((item) => item.id === detail?.id)
+      if (target) void resolveRef.current(detail.action, target)
+    }
+    window.addEventListener('refkit:canvas-proposal', onDecide)
+    return () => window.removeEventListener('refkit:canvas-proposal', onDecide)
+  }, [proposals])
   // Связь показывает состояние: бежит точка, пока запускается следующая нода; пунктир, пока вход ещё не получил результат
   // Проверка соединения при протягивании: совместимые типы, не на себя, без циклов (приём из документации React Flow: getOutgoers)
   const isValid = (link: Edge | { source: string; target: string }) =>
@@ -1045,8 +1091,9 @@ function Board(props: Props) {
   const live = (node?: Node) => node?.type === 'agent' || node?.type === 'screen' || node?.type === 'image'
   const hasSelection = nodes.some((node) => node.selected)
   const shownEdges = edges.map((edge) => {
-    if (edge.id.startsWith('ghost-')) return edge
-    const from = nodes.find((node) => node.id === edge.source), to = nodes.find((node) => node.id === edge.target)
+    if (edge.id.startsWith('ghost-') || isArrow(edge)) return edge
+    const view = REPLAY ? shownNodes : nodes
+    const from = view.find((node) => node.id === edge.source), to = view.find((node) => node.id === edge.target)
     const dim = live(from) && (from!.data.status !== 'ready' || from!.data.stale)
     const touches = hasSelection && (from?.selected || to?.selected)
     return { ...edge, type: live(to) && to!.data.status === 'running' ? 'running' : 'flow', style: { ...(edge.style ?? {}), stroke: PORT_VAR[portOf(from)], strokeWidth: touches ? 3 : 2, opacity: dim ? 0.4 : hasSelection && !touches ? 0.3 : 1 } }
@@ -1070,6 +1117,8 @@ function Board(props: Props) {
           <span aria-hidden className="mx-1 h-4 w-px bg-line" />
           <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={t('Выровнять цепочку')} onClick={layout}><AlignHorizontalDistributeCenter /></Button></TooltipTrigger><TooltipContent>{t('Выровнять цепочку')}</TooltipContent></Tooltip>
           <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={anyRunning ? t('Остановить всё') : t('Запустить всё')} disabled={SNAPSHOT} onClick={() => (anyRunning ? stopAll() : void runPlan('all'))}>{anyRunning ? <Square /> : <Play />}</Button></TooltipTrigger><TooltipContent>{anyRunning ? t('Остановить всё') : t('Запустить всё: свежие ноды пропускаются')}</TooltipContent></Tooltip>
+          <span aria-hidden className="mx-1 h-4 w-px bg-line" />
+          <ZoomMenu />
           <span aria-hidden className="mx-1 h-4 w-px bg-line" />
           <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={t('Скопировать для агента')} onClick={copyLink}><AgentCopyIcon /></Button></TooltipTrigger><TooltipContent>{t('Скопировать для агента')}</TooltipContent></Tooltip>
         </Island>
@@ -1118,14 +1167,14 @@ function Board(props: Props) {
               const point = 'changedTouches' in event ? event.changedTouches[0] : event
               setSpot({ at: screenToFlowPosition({ x: point.clientX, y: point.clientY }), from: state.fromNode.id })
             }}
-            onConnect={(link) => { mark(); const single = ['choice'].includes(String(nodesRef.current.find((node) => node.id === link.target)?.type)); setEdges((list) => [...(single ? list.filter((edge) => edge.target !== link.target) : list), { ...edgeOptions, id: `e-${Date.now().toString(36)}`, source: link.source, target: link.target } as Edge]) }}
+            onConnect={(link) => { mark(); const single = ['choice'].includes(String(nodesRef.current.find((node) => node.id === link.target)?.type)); setEdges((list) => [...(single ? list.filter((edge) => edge.target !== link.target) : list), { ...edgeOptions, id: `e-${Date.now().toString(36)}`, source: link.source, target: link.target, ...(arrowBetween(nodesRef.current.find((node) => node.id === link.source), nodesRef.current.find((node) => node.id === link.target)) ? { type: 'arrow' } : {}) } as Edge]) }}
             onNodeDragStart={mark} onSelectionDragStart={mark}
             onNodeDrag={(event, node) => { if (node.type !== 'card') return; setDropFolder(pointerFolder(event as unknown as MouseEvent)?.id ?? null) }}
             onNodeDragStop={(event, __, dragged) => dropCards(dragged, pointerFolder(event as unknown as MouseEvent))}
             onPaneContextMenu={(event) => { event.preventDefault(); const point = 'clientX' in event ? event : null; if (point) setSpot({ at: screenToFlowPosition({ x: point.clientX, y: point.clientY }) }) }}
             deleteKeyCode={expandedId ? null : 'Backspace'}
             {...(SNAPSHOT ? { nodesDraggable: false, nodesConnectable: false, edgesReconnectable: false, deleteKeyCode: null } : {})}
-            onPaneClick={place} fitView fitViewOptions={{ maxZoom: 1, padding: 0.2 }} minZoom={0.1} maxZoom={2}
+            onPaneClick={place} fitView fitViewOptions={{ maxZoom: 1, padding: 0.2 }} minZoom={0.1} maxZoom={REPLAY ? 8 : 2}
             panActivationKeyCode="Space" panOnScroll zoomOnScroll={false} zoomActivationKeyCode={['Meta', 'Control']} selectionOnDrag={!coarse} panOnDrag={coarse ? true : [1]} selectionMode={SelectionMode.Partial} multiSelectionKeyCode={['Meta', 'Shift']}
             className={cn('[&_.react-flow__edge.selected_path]:stroke-primary', tool !== 'select' && 'cursor-crosshair')} data-space-pan={spaceHeld || undefined} proOptions={{ hideAttribution: true }}>
           {/* Выделено несколько нод — одна рамка и одно меню над всей группой (как у Magnific), а не меню у каждой ноды */}
@@ -1139,11 +1188,9 @@ function Board(props: Props) {
             </Toolbar>
           )}
           {/* Инструменты справа — вертикальная плавающая панель: добавить, выбор, библиотека, рамка, подпись · отмена, повтор · запуск, раскладка, ссылка агенту */}
-          <ZoomMenu map={map} onMap={() => setMap(!map)} />
-          {map && <MiniMap pannable zoomable position="bottom-right" style={{ marginBottom: 72, width: 160, height: 100 }} className="!rounded-lg !border !border-line !bg-card" maskColor="var(--muted)" nodeColor="var(--muted-foreground)" nodeStrokeWidth={0} ariaLabel={t('Миникарта')} />}
           <Recenter />
-          {proposal && (
-            <Panel position="top-center" className="flex max-w-[640px] items-center gap-2 !p-2" role="region" aria-label={t('Предложение агента')}>
+          {proposal && !fromPanel && (
+            <Panel position="top-center" className="flex max-w-[min(640px,calc(100%-32px))] items-center gap-2 !mt-[68px] !p-2" role="region" aria-label={t('Предложение агента')}>
               <Bot className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate text-sm">{proposal.by}: {proposal.note || t('правки холста')} · {proposal.ops.length} {proposal.ops.length === 1 ? t('правка') : t('правок')}{proposals.length > 1 ? t(' · ещё {n}', { n: proposals.length - 1 }) : ''}</span>
               <Button variant={ghostOn ? 'secondary' : 'ghost'} size="xs" onClick={() => setGhostOn(!ghostOn)}>{ghostOn ? t('Скрыть') : t('Показать')}</Button>
@@ -1168,16 +1215,15 @@ function Board(props: Props) {
             { view: 'boards', label: t('Подборки'), hint: t('подборка целиком'), Icon: Layers },
           ] as Array<{ view: View; label: string; hint: string; Icon: typeof Images }>).filter((item) => all.some((entry) => item.view === 'materials' ? entry.type === 'card' : entry.type === 'group' && entry.data?.groupKind === (item.view === 'folders' ? 'folder' : 'board')))
           const showLibrary = !drilled && Boolean(spot.to)
-          const nodesOnly = !drilled && !spot.to
-          return (
-            <CommandDialog open onOpenChange={(open) => { if (!open) setSpot(null) }} title={t('Добавить')} description={t('Найти ноду, умение или материал')} className={nodesOnly ? 'sm:max-w-2xl' : 'sm:max-w-md'}>
-              <div className="flex">
-              <Command className="min-w-0 flex-1" tabIndex={-1}>
-                {!nodesOnly && (<CommandInput placeholder={drilled ? t('Найти: {title}', { title: title.toLowerCase() }) : source ? t('Что подключить дальше') : spot.to ? t('Найти материал') : t('Найти ноду')} />)}
+          // Из рейки и по N — панель у рейки, как у Magnific (владелец 2026-11-21: окно с плитками обрезалось снизу); с порта и правым кликом — окно на месте
+          const panel = !drilled && !spot.to && !spot.from && !spot.at
+            const palette = (
+              <Command className={cn('min-h-0 min-w-0 flex-1', panel && 'bg-transparent')} tabIndex={-1}>
+                {(<CommandInput placeholder={drilled ? t('Найти: {title}', { title: title.toLowerCase() }) : source ? t('Что подключить дальше') : spot.to ? t('Найти материал') : t('Найти ноду')} />)}
                 {drilled ? (
                   <button type="button" className="mx-1 mt-1 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-muted" onClick={() => setSpotView('root')}><ArrowLeft className="size-4" />{title}</button>
                 ) : null}
-                <CommandList className={nodesOnly ? 'max-h-none p-2' : 'max-h-80'}>
+                <CommandList className="max-h-none min-h-0 flex-1">
                   <CommandEmpty>{t('Ничего не найдено')}</CommandEmpty>
                   {drilled ? (
                     <CommandGroup>
@@ -1194,17 +1240,17 @@ function Board(props: Props) {
                         <CommandGroup>
                           <CommandItem value={`${t('Материал из библиотеки')} ${t('библиотека')} materials`} onSelect={() => { setSpot(null); setPickerOpen(true) }}>
                             <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4"><Images /></span>
-                            <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-sm">{t('Материал из библиотеки')}</span><span className="text-xs text-muted-foreground">{t('картинки, ролики, статьи, заметки, папки')}</span></span>
+                            <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-sm">{t('Материал из библиотеки')}</span><span className="truncate text-xs text-muted-foreground">{t('картинки, ролики, статьи, заметки, папки')}</span></span>
                             <Kbd>M</Kbd>
                           </CommandItem>
                         </CommandGroup>
                       )}
                       {[t('Ноды'), t('Шаблоны'), t('Умения')].map((group) => rootEntries.some((entry) => entry.group === group) && (
-                        <CommandGroup key={group} heading={nodesOnly ? undefined : group} className={nodesOnly ? 'p-0 [&_[cmdk-group-items]]:grid [&_[cmdk-group-items]]:grid-cols-3 [&_[cmdk-group-items]]:gap-2' : undefined}>
+                        <CommandGroup key={group} heading={panel ? undefined : group}>
                           {rootEntries.filter((entry) => entry.group === group).map((entry) => (
-                            <CommandItem key={entry.key} value={`${entry.label} ${entry.hint ?? ''} ${entry.group}`} onSelect={() => placeSpot(entry)} className={nodesOnly ? 'flex-col items-start gap-2 rounded-xl p-2 hover:bg-foreground/10 data-[selected=true]:bg-foreground/10' : undefined}>
-                              {nodesOnly ? <span className="block h-28 w-full"><NodePreview kind={entry.key} /></span> : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4">{SPOT_ICON[entry.key] ? createElement(SPOT_ICON[entry.key]) : <Shapes />}</span>}
-                              {nodesOnly ? <span className="flex w-full min-w-0 flex-col gap-0.5"><span className="truncate text-sm">{entry.label}</span>{entry.hint && <span className="text-xs text-muted-foreground">{entry.hint}</span>}</span> : <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-sm">{entry.label}</span>{entry.hint && <span className="truncate text-xs text-muted-foreground">{entry.hint}</span>}</span>}
+                            <CommandItem key={entry.key} value={`${entry.label} ${entry.hint ?? ''} ${entry.group}`} onSelect={() => placeSpot(entry)}>
+                              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4">{SPOT_ICON[entry.key] ? createElement(SPOT_ICON[entry.key]) : <Shapes />}</span>
+                              {<span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-sm">{entry.label}</span>{entry.hint && <span className="truncate text-xs text-muted-foreground">{entry.hint}</span>}</span>}
                             </CommandItem>
                           ))}
                         </CommandGroup>
@@ -1221,9 +1267,20 @@ function Board(props: Props) {
                     </>
                   )}
                 </CommandList>
-                {!nodesOnly && (<div className="flex items-center gap-3 border-t border-line px-3 py-2 text-xs text-muted-foreground"><span><Kbd>N</Kbd> {t('открыть')}</span><span><Kbd>↑↓</Kbd> {t('выбрать')}</span><span><Kbd>↵</Kbd> {t('вставить')}</span></div>)}
+                <div className="flex shrink-0 items-center gap-3 border-t border-line px-3 py-2 text-xs text-muted-foreground"><span><Kbd>N</Kbd> {t('открыть')}</span><span><Kbd>↑↓</Kbd> {t('выбрать')}</span><span><Kbd>↵</Kbd> {t('вставить')}</span></div>
               </Command>
-              </div>
+            )
+          // Панель привязана к рейке инструментов: верх — по рейке, высота — не больше экрана (прокрутка внутри списка)
+          return panel ? (
+            <Popover open onOpenChange={(open) => { if (!open) setSpot(null) }}>
+              <PopoverAnchor virtualRef={railRef as React.RefObject<HTMLDivElement>} />
+              <PopoverContent side="right" align="start" sideOffset={8} collisionPadding={16} aria-label={t('Добавить ноду')} className="max-h-(--radix-popover-content-available-height) w-72 gap-0 overflow-hidden p-0">
+                {palette}
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <CommandDialog open onOpenChange={(open) => { if (!open) setSpot(null) }} title={t('Добавить')} description={t('Найти ноду, умение или материал')} className="top-1/2 flex max-h-[calc(100dvh-2rem)] -translate-y-1/2 flex-col sm:max-w-md">
+              {palette}
             </CommandDialog>
           )
         })()}
@@ -1256,7 +1313,7 @@ function Board(props: Props) {
 
         {tool === 'cut' && <Knife onCut={(edgeIds) => { mark(); setEdges((list) => list.filter((edge) => !edgeIds.includes(edge.id))); setTool('select') }} />}
         {/* Инструменты холста — горизонтальная панель внизу по центру холста, одна на всё: инструменты, «+» и агент (нижней панели на холсте нет) */}
-        <Island className="absolute top-18 z-10 flex-col" style={{ left: 'calc(var(--canvas-inset, 16px) + var(--agent-left-w, 0px))' }} role="toolbar" aria-orientation="vertical" aria-label={t('Инструменты холста')}>
+        <Island ref={railRef} className="absolute top-18 z-10 flex-col" style={{ left: 'calc(var(--canvas-inset, 16px) + var(--agent-left-w, 0px))' }} role="toolbar" aria-orientation="vertical" aria-label={t('Инструменты холста')}>
             <Tooltip><TooltipTrigger asChild><Button variant={tool === 'select' ? 'default' : 'ghost'} size="icon" aria-label={t('Выбор')} onClick={() => setTool('select')}><MousePointer2 /></Button></TooltipTrigger><TooltipContent side="right">{t('Выбор')} <Kbd>V</Kbd></TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger asChild><Button variant={pickerOpen ? 'secondary' : 'ghost'} size="icon" aria-label={t('Библиотека')} aria-pressed={pickerOpen} onClick={() => setPickerOpen(!pickerOpen)}><Library /></Button></TooltipTrigger><TooltipContent side="right">{t('Библиотека: материалы, папки и подборки')} <Kbd>M</Kbd></TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger asChild><Button variant={tool === 'comment' || props.commentsActive ? 'secondary' : 'ghost'} size="icon" className="relative" aria-label={t('Правки')} aria-pressed={tool === 'comment' || Boolean(props.commentsActive)} onClick={() => { const on = tool === 'comment' && Boolean(props.commentsActive); setTool(on ? 'select' : 'comment'); if (on) props.onHideComments?.(); else props.onOpenComments?.() }}><MessageSquarePlus />{openComments > 0 && <span className="absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-lg bg-primary px-1 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums">{openComments}</span>}</Button></TooltipTrigger><TooltipContent side="right">{t('Правки')} <Kbd>C</Kbd></TooltipContent></Tooltip>

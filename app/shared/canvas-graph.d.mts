@@ -6,7 +6,7 @@ export type Op =
   | { op: 'delete_node'; id: string }
   | { op: 'connect'; source: string; target: string }
   | { op: 'disconnect'; source: string; target: string }
-export type Proposal = { id: string; by: string; at: number; note?: string; ops: Op[] }
+export type Proposal = { via?: 'panel'; turn?: number; id: string; by: string; at: number; note?: string; ops: Op[] }
 export type Trash = Record<string, { type?: string; at: number; keep: Record<string, any> }>
 export type CanvasData = { nodes: CNode[]; edges: CEdge[]; rev?: number; proposals?: Proposal[]; trash?: Trash }
 export const AGENT_TYPES: string[]
@@ -14,6 +14,8 @@ export function splitBy(text: string, start: RegExp): string[]
 export function splitItems(text: string): string[]
 export function canvasNode(data: CanvasData, id: string): CNode | undefined
 export function canvasInputs(data: CanvasData, nodeId: string): CNode[]
+export function insideFrame(node: CNode, frame: CNode): boolean
+export function arrowsAmong(data: CanvasData, nodes: CNode[]): Array<{ from: CNode | undefined; to: CNode | undefined }>
 export function actionOf(data: CanvasData, result: CNode): CNode | undefined
 export function choiceItems(data: CanvasData, choice: CNode): string[]
 export function upstreamActions(data: CanvasData, node: CNode): string[]

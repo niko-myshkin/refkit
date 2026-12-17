@@ -27,9 +27,8 @@ export function HomeGreeting() {
     return lang === 'en' ? phrase.replace(/,\s*\{name\}/g, '') : phrase.replace('{name}', t('Николай'))
   })
   return (
-    // Телефон: фраза переносится на две строки и чуть мельче; с 768 px — одна строка, длинная обрезается многоточием
-    <h1 className="flex min-w-0 items-center justify-center text-center text-3xl font-semibold tracking-tight md:text-4xl">
-      <span className="min-w-0 text-balance md:truncate">{text}</span>
+    <h1 className="flex min-w-0 items-center justify-center text-4xl font-semibold tracking-tight">
+      <span className="truncate">{text}</span>
     </h1>
   )
 }

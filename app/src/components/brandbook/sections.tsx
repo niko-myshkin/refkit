@@ -3,40 +3,37 @@ import { FONT_PAIRS } from '../../../shared/font-pairs.mjs'
 import { cleanSymbol } from '../../../shared/symbol.mjs'
 import { Section, contrast, display, label } from '../landing/page'
 
-// Набор секций «Брендбук» v2 (2026-11-01, grill-templates.md): одна страница про готовый бренд. Агент не верстает, а переносит значения из текста
-// «Система и голос» в свойства секций. Знак — SVG из фигур на сетке 4 px (он приходит в тексте выбранного маршрута; здесь проходит очистку и рисуется
-// цветом currentColor, поэтому перекрашивается под любой фон). Вордмарк — картинка из ноды «Картинка» (чёрные буквы на белом): на тёмном её инвертируют,
-// на светлом и на акценте умножают. Всё, что показывает правила знака (охранное поле, сетка построения, варианты, «чего нельзя», применения),
-// рисуется здесь кодом из знака; контраст цветов считает код (WCAG), модель чисел не выдумывает. Тема направления и шрифты — те же, что у остальных наборов (Page).
+// Секции брендбука. Вордмарк и знак показываются из исходных ассетов; компонент не вырезает
+// букву из картинки на глаз. Если отдельного знака нет, остаётся полный вордмарк.
+// Цвета и типографика приходят из Page, контраст считается кодом.
 
 const SURFACE = '#141414', WHITE = '#ffffff'
 type Tone = 'dark' | 'light' | 'accent'
 
 /** Старые брендбуки сохраняют свой SVG или прозрачную монограмму; новые берут первую букву из вордмарка. */
-function Sym({ svg, mark, wordmark, size, style }: { svg?: string; mark?: string; wordmark?: string; size: number; style?: CSSProperties }) {
+function Sym({ svg, mark, size, style }: { svg?: string; mark?: string; wordmark?: string; size: number; style?: CSSProperties }) {
   if (mark) return <span aria-hidden className="block shrink-0 bg-current" style={{ width: size, height: size, maskImage: `url("${mark}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center', ...style }} />
   const clean = cleanSymbol(svg)
   if (clean) return <span aria-hidden className="block shrink-0 [&>svg]:size-full" style={{ width: size, height: size, ...style }} dangerouslySetInnerHTML={{ __html: clean }} />
-  if (!wordmark) return null
-  return <span aria-hidden className="relative block shrink-0 overflow-hidden" style={{ width: size, height: size, ...style }}><span className="absolute top-0 bottom-0 overflow-hidden" style={{ left: size * 0.12, width: size * 0.76 }}><span className="absolute top-1/2 block" style={{ transform: `translate(${-size * 0.18}px, -50%)` }}><Word name="" src={wordmark} height={size * 1.25} /></span></span></span>
+  return null
 }
 
-/** Вордмарк: картинка из ассетов (чёрные буквы на белом) перекрашивается в цвет родителя SVG-фильтром: яркость картинки становится прозрачностью,
- *  поэтому на тёмном, светлом и на акценте буквы лежат без плашки. Белый в JPEG не ровно 255, поэтому прозрачность подтянута (всё почти белое становится прозрачным) и крайние пиксели срезаны. Область фильтра ровно по картинке: по умолчанию она шире на 10%, и в этой каёмке «прозрачный чёрный» стал бы белой рамкой. Нет картинки — название шрифтом заголовка направления */
+// Вордмарк из ассета: белый фон превращается в прозрачный, а буквы берут currentColor.
+// Изображение вписывается целиком, без clipPath и фиксированной маски для первой буквы.
 function Word({ name, src, height }: { name: string; src?: string; height: number; tone?: Tone }) {
   const id = useId().replace(/:/g, '')
   if (!src) return <span className={`${display} inline-block whitespace-nowrap`} style={{ fontSize: height * 0.8, lineHeight: 1 }}>{name}</span>
   return (
-    <span className="inline-block">
-      <svg width="0" height="0" aria-hidden className="absolute"><filter id={`wm-${id}`} x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -0.33 -0.33 -0.33 0 1" result="raw" /><feComponentTransfer in="raw" result="ink"><feFuncA type="linear" slope="1.6" intercept="-0.3" /></feComponentTransfer><feFlood floodColor="currentColor" /><feComposite in2="ink" operator="in" /></filter></svg>
-      <img src={src} alt={name} draggable={false} className="block max-w-none" style={{ height, width: 'auto', filter: `url(#wm-${id})`, clipPath: 'inset(2px)' }} />
+    <span className="inline-block max-w-full">
+      <svg width="0" height="0" aria-hidden className="absolute"><filter id={`wm-${id}`} x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -0.33 -0.33 -0.33 0 1" result="raw" /><feComposite in="raw" in2="SourceAlpha" operator="in" result="bounded" /><feComponentTransfer in="bounded" result="ink"><feFuncA type="linear" slope="1.6" intercept="-0.3" /></feComponentTransfer><feFlood floodColor="currentColor" /><feComposite in2="ink" operator="in" /></filter></svg>
+      <img src={src} alt={name} draggable={false} className="block max-w-full" style={{ maxHeight: height, maxWidth: '100%', height: 'auto', width: 'auto', objectFit: 'contain', filter: `url(#wm-${id})` }} />
     </span>
   )
 }
 
 /** Лок-ап: знак и вордмарк вместе, в строку или столбиком */
 function Lockup({ name, symbol, mark, wordmark, size, tone, stacked }: { name: string; symbol?: string; mark?: string; wordmark?: string; size: number; tone: Tone; stacked?: boolean }) {
-  const has = Boolean(mark || cleanSymbol(symbol) || wordmark)
+  const has = Boolean(mark || cleanSymbol(symbol))
   return (
     <span className={`inline-flex items-center ${stacked ? 'flex-col' : ''}`} style={{ gap: size * 0.28 }}>
       {has && <Sym svg={symbol} mark={mark} wordmark={wordmark} size={size} />}
@@ -62,7 +59,7 @@ export interface BookCoverProps {
   wordmark?: string
 }
 export function BookCover({ name, idea, traits, date, symbol, mark, wordmark }: BookCoverProps) {
-  const has = Boolean(mark || cleanSymbol(symbol) || wordmark)
+  const has = Boolean(mark || cleanSymbol(symbol))
   return (
     <Section>
       <div className="grid grid-cols-[1fr_380px] items-center gap-[var(--lp-gap)]">
@@ -76,7 +73,7 @@ export function BookCover({ name, idea, traits, date, symbol, mark, wordmark }: 
             ))}
           </ul>
         </div>
-        {has && <div className="grid aspect-square place-items-center" style={{ borderRadius: 'var(--lp-r-card)', background: 'var(--lp-accent)', color: 'var(--lp-ink)' }}><Sym svg={symbol} mark={mark} wordmark={wordmark} size={200} /></div>}
+        {(has || wordmark) && <div className="grid aspect-square place-items-center overflow-hidden p-10" style={{ borderRadius: 'var(--lp-r-card)', background: 'var(--lp-accent)', color: 'var(--lp-ink)' }}>{has ? <Sym svg={symbol} mark={mark} size={200} /> : <div className="max-w-full overflow-hidden"><Word name={name} src={wordmark} height={96} /></div>}</div>}
       </div>
     </Section>
   )
@@ -98,6 +95,7 @@ export interface LogoProps {
 }
 export function Logo({ name, symbol, mark, wordmark, clearSpace, minDigital, minIcon }: LogoProps) {
   const unit = 24 // x на схеме = половина высоты знака (48 px)
+  const hasMark = Boolean(mark || cleanSymbol(symbol))
   return (
     <Section tone="raised">
       <h2 className={`${display} mb-10 text-[length:var(--lp-fs-h2)]`}>Logo</h2>
@@ -111,8 +109,8 @@ export function Logo({ name, symbol, mark, wordmark, clearSpace, minDigital, min
         </div>
         <dl className="flex flex-col gap-6 self-center">
           <div><dt className={label}>Clear space</dt><dd className="mt-2 text-[length:var(--lp-fs-body)] leading-relaxed text-[var(--lp-text)]">{clearSpace}</dd></div>
-          <div><dt className={label}>Minimum size</dt><dd className="mt-2 text-[length:var(--lp-fs-body)] leading-relaxed text-[var(--lp-text)]">Lockup: {minDigital}<br />Symbol: {minIcon}</dd></div>
-          <div className="flex items-end gap-6"><Lockup name={name} symbol={symbol} mark={mark} wordmark={wordmark} size={16} tone="dark" /><Sym svg={symbol} mark={mark} wordmark={wordmark} size={16} /></div>
+          <div><dt className={label}>Minimum size</dt><dd className="mt-2 text-[length:var(--lp-fs-body)] leading-relaxed text-[var(--lp-text)]">Lockup: {minDigital}{hasMark && <><br />Symbol: {minIcon}</>}</dd></div>
+          <div className="flex items-end gap-6"><Lockup name={name} symbol={symbol} mark={mark} wordmark={wordmark} size={16} tone="dark" />{hasMark && <Sym svg={symbol} mark={mark} size={16} />}</div>
         </dl>
       </div>
       <div className="mt-12 grid grid-cols-4 gap-6">
@@ -136,23 +134,26 @@ export interface ConstructionProps {
 }
 export function Construction({ symbol, mark, wordmark, note }: ConstructionProps) {
   if (!mark && !wordmark && !cleanSymbol(symbol)) return null
+  const constructionNote = !mark && !cleanSymbol(symbol)
+    ? 'Use the selected wordmark in its full form. Keep its original letter shapes, spacing and internal cuts; no standalone mark is defined.'
+    : note
   const lines = Array.from({ length: 9 }, (_, at) => at * 8)
   return (
     <Section>
       <h2 className={`${display} mb-10 text-[length:var(--lp-fs-h2)]`}>Construction</h2>
       <div className="grid grid-cols-[420px_1fr] items-center gap-[var(--lp-gap)]">
         <div className="relative aspect-square border border-[var(--lp-border)] bg-[var(--lp-surface)]" style={{ borderRadius: 'var(--lp-r-card)' }}>
-          <div className="absolute inset-8 grid place-items-center" style={{ color: 'var(--lp-text)' }}><Sym svg={symbol} mark={mark} wordmark={wordmark} size={324} /></div>
+          <div className="absolute inset-8 grid place-items-center overflow-hidden" style={{ color: 'var(--lp-text)' }}>{mark || cleanSymbol(symbol) ? <Sym svg={symbol} mark={mark} size={324} /> : <Word name="" src={wordmark} height={96} />}</div>
           {!mark && !wordmark && <svg aria-hidden viewBox="0 0 64 64" className="absolute inset-8 size-[calc(100%-4rem)]" fill="none" stroke="var(--lp-accent)" strokeWidth={0.15}>
             {lines.map((at) => <g key={at}><line x1={at} y1={0} x2={at} y2={64} /><line x1={0} y1={at} x2={64} y2={at} /></g>)}
             <rect x={0} y={0} width={64} height={64} strokeWidth={0.3} />
           </svg>}
         </div>
         <div className="flex flex-col gap-6">
-          <p className="max-w-[520px] text-[length:var(--lp-fs-lead)] leading-relaxed text-[var(--lp-text)]">{note}</p>
+          <p className="max-w-[520px] text-[length:var(--lp-fs-lead)] leading-relaxed text-[var(--lp-text)]">{constructionNote}</p>
           <dl className="grid grid-cols-3 gap-6">
             <div><dt className={label}>{mark || wordmark ? 'Source' : 'Grid'}</dt><dd className="mt-2 text-[length:var(--lp-fs-body)] text-[var(--lp-muted)]">{mark || wordmark ? 'Wordmark' : '64 × 64'}</dd></div>
-            <div><dt className={label}>{mark || wordmark ? 'Method' : 'Unit'}</dt><dd className="mt-2 text-[length:var(--lp-fs-body)] text-[var(--lp-muted)]">{mark || wordmark ? 'First letter' : '4 px'}</dd></div>
+            <div><dt className={label}>{mark || wordmark ? 'Method' : 'Unit'}</dt><dd className="mt-2 text-[length:var(--lp-fs-body)] text-[var(--lp-muted)]">{mark ? 'Isolated mark' : wordmark ? 'Original lettering' : '4 px'}</dd></div>
             <div><dt className={label}>Colors</dt><dd className="mt-2 text-[length:var(--lp-fs-body)] text-[var(--lp-muted)]">one, any</dd></div>
           </dl>
         </div>
@@ -238,7 +239,7 @@ export interface TypographyProps {
 }
 export function Typography({ pair, sample }: TypographyProps) {
   const faces = FONT_PAIRS[pair]
-  const names = faces ? { head: faces.display.family.replace(' Variable', ''), text: faces.text.family.replace(' Variable', '') } : { head: pair.split(' + ')[0], text: pair.split(' + ')[1] ?? '' }
+  const names = faces ? { head: faces.display.family.replace(' Variable', ''), text: faces.text.family.replace(' Variable', ''), label: faces.label.family.replace(' Variable', '') } : { head: pair.split(' + ')[0], text: pair.split(' + ')[1] ?? '', label: pair.split(' + ')[1] ?? '' }
   const scale: Array<{ name: string; size: string; headline: boolean }> = [
     { name: 'Hero', size: 'var(--lp-fs-hero)', headline: true }, { name: 'Heading', size: 'var(--lp-fs-h2)', headline: true }, { name: 'Subheading', size: 'var(--lp-fs-h3)', headline: true },
     { name: 'Body', size: 'var(--lp-fs-body)', headline: false },
@@ -246,10 +247,11 @@ export function Typography({ pair, sample }: TypographyProps) {
   return (
     <Section tone="raised">
       <h2 className={`${display} mb-10 text-[length:var(--lp-fs-h2)]`}>Type</h2>
-      <p className="mb-8 max-w-[640px] text-[length:var(--lp-fs-body)] leading-relaxed text-[var(--lp-muted)]">The name itself is custom lettering. This pair is for everything around it: headlines, text and interface.</p>
-      <div className="mb-10 grid grid-cols-2 gap-6">
+      <p className="mb-8 max-w-[640px] text-[length:var(--lp-fs-body)] leading-relaxed text-[var(--lp-muted)]">The name itself is custom lettering. The supporting type covers headlines, body text and small interface labels.</p>
+      <div className="mb-10 grid grid-cols-3 gap-6">
         <div className="border border-[var(--lp-border)] p-6" style={{ borderRadius: 'var(--lp-r-card)' }}><p className={label}>Headlines</p><p className={`${display} mt-3 text-[length:var(--lp-fs-h3)]`}>{names.head}</p></div>
-        <div className="border border-[var(--lp-border)] p-6" style={{ borderRadius: 'var(--lp-r-card)' }}><p className={label}>Text</p><p className="mt-3 text-[length:var(--lp-fs-h3)]">{names.text}</p></div>
+        <div className="border border-[var(--lp-border)] p-6" style={{ borderRadius: 'var(--lp-r-card)' }}><p className={label}>Body</p><p className="mt-3 text-[length:var(--lp-fs-h3)]">{names.text}</p></div>
+        <div className="border border-[var(--lp-border)] p-6" style={{ borderRadius: 'var(--lp-r-card)' }}><p className={label}>Labels</p><p className="mt-3 text-[length:var(--lp-fs-h3)]" style={{ fontFamily: 'var(--lp-label-face)' }}>{names.label}</p></div>
       </div>
       <div className="flex flex-col">
         {scale.map((row) => (
@@ -298,19 +300,20 @@ export interface ApplicationsProps {
 export function Applications({ name, symbol, mark, wordmark }: ApplicationsProps) {
   const tile = 'flex h-56 flex-col items-center justify-center gap-5 border border-[var(--lp-border)] bg-[var(--lp-surface)]'
   const radius = { borderRadius: 'var(--lp-r-card)' }
+  const hasMark = Boolean(mark || cleanSymbol(symbol))
   return (
     <Section tone="raised">
       <h2 className={`${display} mb-10 text-[length:var(--lp-fs-h2)]`}>In the world</h2>
-      <div className="grid grid-cols-4 gap-6">
-        <div className="flex flex-col gap-3">
+      <div className={`grid gap-6 ${hasMark ? 'grid-cols-4' : 'grid-cols-1'}`}>
+        {hasMark && <div className="flex flex-col gap-3">
           <div className={tile} style={radius}>
             <div className="flex items-end gap-4">
               {[96, 56, 32].map((size) => <span key={size} className="grid place-items-center" style={{ width: size, height: size, borderRadius: size * 0.22, background: 'var(--lp-accent)', color: 'var(--lp-ink)' }}><Sym svg={symbol} mark={mark} wordmark={wordmark} size={size * 0.6} /></span>)}
             </div>
           </div>
           <p className="text-[length:var(--lp-fs-small)] text-[var(--lp-subtle)]">App icon</p>
-        </div>
-        <div className="flex flex-col gap-3">
+        </div>}
+        {hasMark && <div className="flex flex-col gap-3">
           <div className={tile} style={radius}>
             <div className="flex w-52 items-center gap-2 border border-[var(--lp-border)] bg-[var(--lp-raised)] px-3 py-2" style={{ borderRadius: 10 }}>
               <Sym svg={symbol} mark={mark} wordmark={wordmark} size={16} style={{ color: 'var(--lp-accent)' }} /><span className="truncate text-[length:var(--lp-fs-small)] text-[var(--lp-muted)]">{name}</span>
@@ -318,13 +321,13 @@ export function Applications({ name, symbol, mark, wordmark }: ApplicationsProps
             <div className="flex items-center gap-3 text-[var(--lp-accent)]"><Sym svg={symbol} mark={mark} wordmark={wordmark} size={32} /><Sym svg={symbol} mark={mark} wordmark={wordmark} size={16} /></div>
           </div>
           <p className="text-[length:var(--lp-fs-small)] text-[var(--lp-subtle)]">Favicon, 32 and 16 px</p>
-        </div>
-        <div className="flex flex-col gap-3">
+        </div>}
+        {hasMark && <div className="flex flex-col gap-3">
           <div className={tile} style={radius}>
             <span className="grid size-28 place-items-center rounded-full border border-[var(--lp-border)] bg-[var(--lp-raised)]" style={{ color: 'var(--lp-accent)' }}><Sym svg={symbol} mark={mark} wordmark={wordmark} size={60} /></span>
           </div>
           <p className="text-[length:var(--lp-fs-small)] text-[var(--lp-subtle)]">Avatar</p>
-        </div>
+        </div>}
         <div className="flex flex-col gap-3">
           <div className={tile} style={radius}>
             <Lockup name={name} symbol={symbol} mark={mark} wordmark={wordmark} size={32} tone="dark" />

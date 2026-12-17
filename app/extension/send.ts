@@ -1,7 +1,7 @@
 // Отправка в Refkit и очередь (grill-extension.md): сервер не запущен — страница ждёт в chrome.storage.local,
 // на иконке счётчик, фоновый скрипт досылает сам. Общий код окна и фонового скрипта.
 export type Body = Record<string, unknown>
-export const defaultBase = 'http://localhost:5173' // дев-сервер Refkit; переопределяется в chrome.storage.local { base }
+export const defaultBase = 'http://localhost:5203' // копия для ролика: демо ролика 2, не личная библиотека на 5173 // дев-сервер Refkit; переопределяется в chrome.storage.local { base }
 
 export async function server() {
   const { base = defaultBase, key: stored } = await chrome.storage.local.get(['base', 'key'])

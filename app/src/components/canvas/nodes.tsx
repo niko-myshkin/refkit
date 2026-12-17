@@ -1,10 +1,11 @@
-import { materialMosaic, type MosaicBox } from '@/lib/material-mosaic'
 import { ViewerShell } from '@/components/viewer-shell'
 import { AgentCopyIcon } from '@/components/agent-copy-icon'
+import { AgentError } from '@/components/agent-error'
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { PaperNote } from '@/components/paper-note'
-import { DirectionCard, parseDirection } from '@/components/canvas/direction-card'
+import { BrandMarkContext, BrandWordmarkContext, DirectionCard, parseDirection } from '@/components/canvas/direction-card'
 import { form, t } from '@/lib/i18n'
+import { toast } from 'sonner'
 import { MessageResponse } from '@/components/ai-elements/message'
 import { WebPreview, WebPreviewBody } from '@/components/ai-elements/web-preview'
 import { Shimmer } from '@/components/ai-elements/shimmer'
@@ -14,10 +15,9 @@ import { AnimatedSvgEdge } from '@/components/animated-svg-edge'
 import { type NodeStatus } from '@/components/node-status-indicator'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Toolbar } from '@/components/ai-elements/toolbar'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { RotateCcw, Expand, SquareArrowUpRight, SquareX, FolderOpen, Layers, ChevronLeft, ChevronRight, Bot, Plus, Play, Square, X, Eye, FileText, Maximize2, BookmarkPlus, ChevronDown, Copy, Images, ListChecks, PanelTop, Ungroup, Minimize2, Image as ImageIcon, Shapes, Trash2, Type, Pencil, Download, MessageSquarePlus, ZoomIn, ZoomOut, Ellipsis, List as ListIcon, LayoutGrid, type LucideIcon } from 'lucide-react'
+import { RotateCcw, Expand, SquareArrowUpRight, SquareX, FolderOpen, Layers, ChevronLeft, ChevronRight, Bot, Plus, Play, Square, X, Eye, FileText, Maximize2, BookmarkPlus, ChevronDown, CopyPlus, Clipboard, Images, ListChecks, PanelTop, Ungroup, Minimize2, Image as ImageIcon, Shapes, Trash2, Type, Pencil, Download, MessageSquarePlus, ZoomIn, ZoomOut, Ellipsis, List as ListIcon, LayoutGrid, type LucideIcon } from 'lucide-react'
 import { BaseEdge, getBezierPath, Handle, NodeResizeControl, Position, useReactFlow, useStore, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
-import { splitItems } from '../../../shared/canvas-graph.mjs'
+import { activeData, splitItems } from '../../../shared/canvas-graph.mjs'
 import { conceptAsset, routeField } from '../../../shared/brand-concepts.mjs'
 import { cleanSymbol } from '../../../shared/symbol.mjs'
 import { PAIR_NAMES } from '../../../shared/font-pairs.mjs'
@@ -93,8 +93,8 @@ export function PortHandle({ type, port, add, label }: { type: 'source' | 'targe
 }
 export const ratioOf = (ratio: string) => { const [a, b] = ratio.split('/').map((part) => Number(part.trim())); return a > 0 && b > 0 ? b / a : 3 / 4 }
 
-export type Env = { expandedId?: string | null; collapse?: () => void; toggleComment?: () => void; editText?: (id: string, from: string, to: string) => void; fitHeight: (nodeId: string, height: number) => void; downloadPdf: (nodeId: string) => void; runAfter: (nodeId: string) => void; refine: (nodeId: string, text: string) => void; activate: (nodeId: string, index: number) => void; redoItem: (nodeId: string, index: number) => void; commenting: boolean; apply: (id: string) => void; items: Map<string, CanvasItem>; open: (id: string) => void; patch: (id: string, data: Record<string, unknown>) => void; remove: (id: string) => void; duplicate: (id: string) => void; showPrompt: (id: string) => void; expand: (id: string) => void; addNext: (id: string) => void; insertBetween: (edgeId: string) => void; outgoing: Set<string>; run: (id: string) => void; runFrom: (id: string) => void; runAll: () => void; stop: (id: string) => void; save: (id: string) => void; download: (id: string) => void; copyForAgent: (id: string) => void; multi: boolean; placeCard: (groupId: string, ref: string) => void; removeFromGroup: (groupId: string, itemId: string) => void; ungroup: (listId: string) => void; toggleList: (listId: string) => void; addToFolder: (folderId: string) => void; addInput: (id: string) => void; restore: (id: string, index: number) => void; setKind: (id: string, kind: 'agent' | 'screen') => void; models: Array<{ key: string; label: string }>; defaultModel: string; actions: ActionItem[]; manage: () => void }
-export const CanvasEnv = createContext<Env>({ fitHeight: () => {}, downloadPdf: () => {}, runAfter: () => {}, refine: () => {}, activate: () => {}, redoItem: () => {}, commenting: false, apply: () => {}, items: new Map(), open: () => {}, patch: () => {}, remove: () => {}, duplicate: () => {}, showPrompt: () => {}, expand: () => {}, addNext: () => {}, insertBetween: () => {}, outgoing: new Set<string>(), run: () => {}, runFrom: () => {}, runAll: () => {}, stop: () => {}, save: () => {}, download: () => {}, copyForAgent: () => {}, multi: false, placeCard: () => {}, removeFromGroup: () => {}, ungroup: () => {}, toggleList: () => {}, addToFolder: () => {}, addInput: () => {}, restore: () => {}, setKind: () => {}, models: [], defaultModel: '', actions: [], manage: () => {} })
+export type Env = { expandedId?: string | null; collapse?: () => void; toggleComment?: () => void; editText?: (id: string, from: string, to: string) => void; fitHeight: (nodeId: string, height: number) => void; downloadPdf: (nodeId: string) => void; copyImage: (nodeId: string) => void; runAfter: (nodeId: string) => void; refine: (nodeId: string, text: string) => void; activate: (nodeId: string, index: number) => void; redoItem: (nodeId: string, index: number) => void; commenting: boolean; apply: (id: string) => void; items: Map<string, CanvasItem>; open: (id: string) => void; patch: (id: string, data: Record<string, unknown>) => void; remove: (id: string) => void; duplicate: (id: string) => void; showPrompt: (id: string) => void; expand: (id: string) => void; addNext: (id: string) => void; insertBetween: (edgeId: string) => void; outgoing: Set<string>; run: (id: string) => void; runFrom: (id: string) => void; runAll: () => void; stop: (id: string) => void; save: (id: string) => void; download: (id: string) => void; copyForAgent: (id: string) => void; multi: boolean; placeCard: (groupId: string, ref: string) => void; removeFromGroup: (groupId: string, itemId: string) => void; ungroup: (listId: string) => void; toggleList: (listId: string) => void; addToFolder: (folderId: string) => void; addInput: (id: string) => void; restore: (id: string, index: number) => void; setKind: (id: string, kind: 'agent' | 'screen') => void; models: Array<{ key: string; label: string }>; defaultModel: string; actions: ActionItem[]; manage: () => void }
+export const CanvasEnv = createContext<Env>({ fitHeight: () => {}, downloadPdf: () => {}, copyImage: () => {}, runAfter: () => {}, refine: () => {}, activate: () => {}, redoItem: () => {}, commenting: false, apply: () => {}, items: new Map(), open: () => {}, patch: () => {}, remove: () => {}, duplicate: () => {}, showPrompt: () => {}, expand: () => {}, addNext: () => {}, insertBetween: () => {}, outgoing: new Set<string>(), run: () => {}, runFrom: () => {}, runAll: () => {}, stop: () => {}, save: () => {}, download: () => {}, copyForAgent: () => {}, multi: false, placeCard: () => {}, removeFromGroup: () => {}, ungroup: () => {}, toggleList: () => {}, addToFolder: () => {}, addInput: () => {}, restore: () => {}, setKind: () => {}, models: [], defaultModel: '', actions: [], manage: () => {} })
 // Поля агентных нод, которыми владеет сервер (статус, результат, цена): клиент их не сохраняет, а подтягивает из ответов
 // Серверные и вычисляемые поля нод (результат, статус, цена…) описаны в реестре shared/canvas-nodes.mjs: derivedFields(type) / stripDerived(type, data)
 
@@ -114,14 +114,36 @@ export function NodeActions({ id, selected }: { id: string; selected: boolean; o
 // Панель над выбранной нодой, как у Magnific: тёмная таблетка с мелкими иконками — запуск с режимами (эта / отсюда / всё), «подключить дальше»,
 // развернуть, дубль, удалить; редкое (запрос, в библиотеку, скопировать для агента, скачать) — в меню «…». Подписей у иконок нет
 const Divider = () => <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />
+// Текст ноды для «Скопировать текст»: у текстовой — её текст, у агентной и экрана — результат показанной версии (у экрана исходник, если он есть)
+function nodeText(node: { type?: string; data?: unknown } | undefined): string {
+  const data = (node?.data ?? {}) as AgentData & { text?: string; screenSource?: string }
+  if (node?.type === 'text') return String(data.text ?? '')
+  if (node?.type !== 'agent' && node?.type !== 'screen') return ''
+  const past = data.history ?? []
+  const at = typeof data.activeAt === 'number' && data.activeAt < past.length ? data.activeAt : past.length
+  const shown = (at < past.length ? past[at] : data) as { result?: string; screenSource?: string }
+  return String((node.type === 'screen' ? shown.screenSource || shown.result : shown.result) ?? '')
+}
+const copyText = async (text: string) => {
+  try { await navigator.clipboard.writeText(text); toast(t('Скопировано')); return } catch { /* нет права на буфер (встроенный просмотр, http): пробуем старым путём */ }
+  // Запасной путь: скрытое поле и execCommand работают внутри жеста пользователя и без права clipboard
+  const field = document.createElement('textarea')
+  field.value = text; field.setAttribute('readonly', ''); field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+  document.body.appendChild(field); field.select()
+  const ok = document.execCommand('copy')
+  field.remove()
+  if (ok) toast(t('Скопировано')); else toast.error(t('Не удалось скопировать'))
+}
+
 export function NodeBar({ id, selected, runnable, hasOut, hasResult, screen }: { id: string; selected: boolean; runnable?: boolean; hasOut?: boolean; hasResult?: boolean; screen?: boolean }) {
-  const { run, runFrom, runAll, duplicate, showPrompt, save, download, downloadPdf, copyForAgent, expand, multi, expandedId, commenting, toggleComment } = useContext(CanvasEnv)
+  const { run, runFrom, runAll, duplicate, showPrompt, save, download, downloadPdf, copyImage, copyForAgent, expand, multi, expandedId, commenting, toggleComment } = useContext(CanvasEnv)
   const { deleteElements, getNode } = useReactFlow()
   const expanded = expandedId === id
   const data = getNode(id)?.data as AgentData | undefined
   const historical = typeof data?.activeAt === 'number' && Boolean(data.history?.[data.activeAt])
   const result = Boolean(runnable && hasResult)
   const deck = Boolean(screen && (getNode(id)?.data as { designSystem?: string } | undefined)?.designSystem === 'deck')
+  const textToCopy = nodeText(getNode(id)).trim()
   const buttons = (
     <>
       {runnable && (
@@ -141,14 +163,15 @@ export function NodeBar({ id, selected, runnable, hasOut, hasResult, screen }: {
       {expanded && <Tip label={t('Скачать')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Скачать')} onClick={() => download(id)}><Download /></Button></Tip>}
       {expanded && !historical && (screen || getNode(id)?.type === 'image') && <Tip label={t('Правки')}><Button variant={commenting ? 'secondary' : 'ghost'} size="icon-sm" className={barButton} aria-label={t('Правки')} aria-pressed={commenting} onClick={toggleComment}><MessageSquarePlus /></Button></Tip>}
       {(hasOut || result || runnable) && <Divider />}
-      <Tip label={t('Дублировать')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Дублировать')} onClick={() => duplicate(id)}><Copy /></Button></Tip>
+      {textToCopy && <Tip label={t('Скопировать текст')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Скопировать текст')} onClick={() => void copyText(textToCopy)}><Clipboard /></Button></Tip>}
+      <Tip label={t('Дублировать')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Дублировать')} onClick={() => duplicate(id)}><CopyPlus /></Button></Tip>
       <Tip label={t('Удалить')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Удалить')} onClick={() => void deleteElements({ nodes: [{ id }] })}><Trash2 /></Button></Tip>
       {runnable && (
         <DropdownMenu>
           <Tip label={t('Ещё')}><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Ещё')}><Ellipsis /></Button></DropdownMenuTrigger></Tip>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => showPrompt(id)}><FileText />{t('Показать запрос')}</DropdownMenuItem>
-            {result && !historical && <DropdownMenuItem onSelect={() => save(id)}><BookmarkPlus />{screen ? t('Картинкой в библиотеку') : t('В библиотеку')}</DropdownMenuItem>}
+            {result && !historical && (screen ? <DropdownMenuItem disabled={SNAPSHOT} onSelect={() => copyImage(id)}><ImageIcon />{t('Копировать картинкой')}</DropdownMenuItem> : <DropdownMenuItem onSelect={() => save(id)}><BookmarkPlus />{t('В библиотеку')}</DropdownMenuItem>)}
             {result && <DropdownMenuItem onSelect={() => download(id)}><Download />{screen ? t('Скачать HTML') : getNode(id)?.type === 'image' ? t('Скачать') : t('Скачать .md')}</DropdownMenuItem>}
             {result && !historical && deck && <DropdownMenuItem onSelect={() => downloadPdf(id)}><Download />{t('Скачать PDF')}</DropdownMenuItem>}
           </DropdownMenuContent>
@@ -162,7 +185,7 @@ export function NodeBar({ id, selected, runnable, hasOut, hasResult, screen }: {
 
 // Контекстное меню ноды (как у Tersa): Дублировать, Показать (камера едет к ноде), Удалить; правый клик заодно выделяет ноду
 export function NodeMenu({ id, children }: { id: string; children: React.ReactNode }) {
-  const { duplicate, showPrompt, run, runFrom, runAll, expand, copyForAgent, save, download, downloadPdf } = useContext(CanvasEnv)
+  const { duplicate, showPrompt, run, runFrom, runAll, expand, copyForAgent, save, download, downloadPdf, copyImage } = useContext(CanvasEnv)
   const { deleteElements, setCenter, getNode, updateNode } = useReactFlow()
   const focus = () => {
     const node = getNode(id)
@@ -187,12 +210,12 @@ export function NodeMenu({ id, children }: { id: string; children: React.ReactNo
         {runnable && <ContextMenuItem onSelect={() => showPrompt(id)}><FileText />{t('Показать запрос')}</ContextMenuItem>}
         {result && <ContextMenuSeparator />}
         <ContextMenuItem onSelect={() => copyForAgent(id)}><AgentCopyIcon />{t('Скопировать для агента')}</ContextMenuItem>
-        {result && !historical && <ContextMenuItem onSelect={() => save(id)}><BookmarkPlus />{screen ? t('Картинкой в библиотеку') : t('В библиотеку')}</ContextMenuItem>}
+        {result && !historical && (screen ? <ContextMenuItem disabled={SNAPSHOT} onSelect={() => copyImage(id)}><ImageIcon />{t('Копировать картинкой')}</ContextMenuItem> : <ContextMenuItem onSelect={() => save(id)}><BookmarkPlus />{t('В библиотеку')}</ContextMenuItem>)}
         {result && <ContextMenuItem onSelect={() => download(id)}><Download />{screen ? t('Скачать HTML') : getNode(id)?.type === 'image' ? t('Скачать') : t('Скачать .md')}</ContextMenuItem>}
         {result && !historical && (getNode(id)?.data as { designSystem?: string } | undefined)?.designSystem === 'deck' && <ContextMenuItem onSelect={() => downloadPdf(id)}><Download />{t('Скачать PDF')}</ContextMenuItem>}
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={focus}><Eye />{t('Показать на холсте')}</ContextMenuItem>
-        <ContextMenuItem onSelect={() => duplicate(id)}><Copy />{t('Дублировать')}</ContextMenuItem>
+        <ContextMenuItem onSelect={() => duplicate(id)}><CopyPlus />{t('Дублировать')}</ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onSelect={() => void deleteElements({ nodes: [{ id }] })}><Trash2 />{t('Удалить')}</ContextMenuItem>
       </ContextMenuContent>
@@ -269,7 +292,7 @@ export function CardNode({ id, data, selected }: NodeProps<Node<{ ref: string }>
   const item = items.get(data.ref)
   return (
     <NodeFrame id={id} selected={selected} icon={item?.kind === 'note' ? FileText : Images} title={item ? item.title : t('Материала нет')} resize={{ minWidth: 140, minHeight: 100 }} onDoubleClick={() => item && open(item.id)}
-      bar={<NodeActions id={id} selected={selected} open={item ? () => open(item.id) : undefined} />} ports={<PortHandle type="source" port="material" />} bodyClassName="relative p-0">
+      bar={<NodeActions id={id} selected={selected} open={item ? () => open(item.id) : undefined} />} ports={<><PortHandle type="target" port="material" /><PortHandle type="source" port="material" /></>} bodyClassName="relative p-0">
       {item?.image ? <img src={item.image} alt={item.title} draggable={false} className="absolute inset-0 size-full object-cover" /> : item && (item.kind === 'note' || item.kind === 'article') ? <PaperNote title={item.title} text={item.text} size="full" /> : <span aria-hidden className="absolute inset-0 grid place-items-center bg-muted text-muted-foreground"><Shapes className="size-5" /></span>}
     </NodeFrame>
   )
@@ -290,13 +313,16 @@ export function FrameNode({ id, data, selected }: NodeProps<Node<{ label?: strin
   // Название рамки тащится вместе с рамкой, пока в него не кликнули: тогда фокус и nodrag, иначе рамку не схватить за подпись
   const [typing, setTyping] = useState(false)
   const hue = typeof data.hue === 'number' ? FRAME_HUES[data.hue % FRAME_HUES.length] : undefined
-  const tint = (alpha: number, l: number, c: number) => hue === undefined ? undefined : `oklch(${l} ${c} ${hue} / ${alpha})`
+  // Яркость и насыщенность — переменные темы (index.css, --frame-*): в светлой теме подложка почти нейтральная, подпись читается (AA), в тёмной — как раньше
+  const tint = (part: 'bg' | 'bd' | 'tab') => hue === undefined ? undefined : `oklch(var(--frame-${part}-l) var(--frame-${part}-c) ${hue} / var(--frame-${part}-a))`
   return (
-    <NodeMenu id={id}><div data-selected={selected || undefined} style={{ backgroundColor: tint(0.32, 0.3, 0.035), borderColor: tint(0.7, 0.42, 0.05) }}
+    <NodeMenu id={id}><div data-selected={selected || undefined} style={{ backgroundColor: tint('bg'), borderColor: tint('bd') }}
       className={cn('group/node relative size-full rounded-container border bg-muted/20', selected && 'ring-1 ring-primary')}>
       <ResizeArcs selected={selected} minWidth={160} minHeight={120} />
       <NodeActions id={id} selected={selected} />
-      <div style={{ backgroundColor: tint(1, 0.42, 0.06) }} className="absolute -top-10 left-3 inline-grid h-7 max-w-full rounded-md bg-muted">
+      {/* Вход — для стрелок; выход — рамка целиком (всё внутри и стрелки между этим) идёт агенту на вход */}
+      <PortHandle type="target" port="material" /><PortHandle type="source" port="material" />
+      <div style={{ backgroundColor: tint('tab') }} className="absolute -top-10 left-3 inline-grid h-7 max-w-full rounded-md bg-muted">
         <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre px-3 text-xs font-medium leading-7">{data.label || t('Название')}</span>
         <Input aria-label={t('Название рамки')} placeholder={t('Название')} value={data.label ?? ''} onChange={(event) => patch(id, { label: event.target.value })} onKeyDown={(event) => { event.stopPropagation(); spaceToPan(event) }} {...titleClick} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
           className={cn(typing ? 'nodrag cursor-text' : 'cursor-grab', 'absolute inset-0 h-7 w-full min-w-0 rounded-md border-0 bg-transparent px-3 text-xs font-medium text-foreground shadow-none placeholder:text-muted-foreground/60 focus-visible:ring-1 md:text-xs')} />
@@ -315,50 +341,142 @@ export function FrameNode({ id, data, selected }: NodeProps<Node<{ label?: strin
   )
 }
 
-export function TextNode({ id, data, selected }: NodeProps<Node<{ text?: string; title?: string; fresh?: boolean }>>) {
-  const { patch, remove } = useContext(CanvasEnv)
-  const [editing, setEditing] = useState(Boolean(data.fresh))
-  const [titleTyping, setTitleTyping] = useState(false) // подпись тащится вместе с нодой, пока в неё не кликнули
+// Группа-папка на диске (groupKind 'disk', shared/project-folder.mjs): путь, исключения и выключенные файлы; текст файлов в ноде не лежит, сервер читает его при запуске.
+// Чипы — то, что сервер реально прочитает: корневые файлы по одному (клик выключает), папки группой (клик открывает список); в раскрытии каждый файл с выключателем и значком «открыть»
+type ProjectFileInfo = { path: string; size: number; off: boolean }
+type ProjectScanInfo = { files: ProjectFileInfo[]; total: number; error?: { code: string }; message?: string; skipped?: { large: Array<{ path: string; size: number }> } }
+// Область содержимого внутри ноды: тонкая подложка (фон чуть иной, чем у карточки), скругление как у контролов и отступ от края; шапка и кнопки остаются вне её
+const nodeWell = 'mx-3 mb-3 min-h-0 flex-1 overflow-hidden rounded-md bg-muted/60'
+const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`
+export function DiskGroupNode({ id, data, selected }: NodeProps<Node<{ name?: string; path?: string; exclude?: string[]; off?: string[] }>>) {
+  const { patch, expandedId, expand } = useContext(CanvasEnv)
+  const expanded = expandedId === id
+  const [scan, setScan] = useState<ProjectScanInfo | null>(null)
+  const [busy, setBusy] = useState(false)
+  const path = data.path ?? ''
+  const exclude = data.exclude ?? []
+  const off = data.off ?? []
+  const key = JSON.stringify([path, exclude, off])
+  useEffect(() => {
+    if (!path) { setScan(null); return }
+    let alive = true
+    const timer = setTimeout(() => {
+      void fetch('/api/library/project-scan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, exclude, off }) })
+        .then((response) => response.json()).then((info: ProjectScanInfo) => { if (alive) setScan(info) }).catch(() => { if (alive) setScan(null) })
+    }, 250)
+    return () => { alive = false; clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  const choose = async () => {
+    setBusy(true)
+    try {
+      const response = await fetch('/api/library/choose-folder', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+      const answer = await response.json() as { path?: string; cancelled?: boolean }
+      if (answer.path) patch(id, { path: answer.path, off: [], name: data.name && data.name !== t('Папка проекта') ? data.name : answer.path.split('/').filter(Boolean).pop() })
+    } catch { toast.error(t('Не удалось открыть выбор папки')) } finally { setBusy(false) }
+  }
+  const toggle = (file: string, list = off) => patch(id, { off: list.includes(file) ? list.filter((item) => item !== file) : [...list, file] })
+  const openFile = (file: string) => void fetch('/api/library/open-path', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ root: path, path: file }) })
+  const files = scan?.files ?? []
+  const on = files.filter((file) => !file.off)
+  const root = files.filter((file) => !file.path.includes('/'))
+  const dirs = [...files.filter((file) => file.path.includes('/')).reduce((map, file) => { const top = file.path.split('/')[0]; const row = map.get(top) ?? { on: 0, all: 0 }; row.all += 1; if (!file.off) row.on += 1; return map.set(top, row) }, new Map<string, { on: number; all: number }>())]
+  const chip = 'inline-flex items-center gap-1 rounded-md border border-line bg-muted/50 px-2 py-0.5 text-xs'
   return (
-    <NodeFrame id={id} selected={selected} icon={Type} title={(data.title !== undefined || selected) ? <input aria-label={t('Название ноды')} placeholder={t('Название')} value={data.title ?? ''} onChange={(event) => patch(id, { title: event.target.value })} onKeyDown={(event) => { event.stopPropagation(); spaceToPan(event) }} {...titleClick} onFocus={() => setTitleTyping(true)} onBlur={() => setTitleTyping(false)}
-        className={cn(titleTyping ? 'nodrag cursor-text' : 'cursor-grab', 'w-full min-w-0 truncate border-0 bg-transparent p-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-foreground outline-none placeholder:text-muted-foreground/60 placeholder:normal-case')} /> : null} resize={{ minWidth: 120, minHeight: 48 }} onDoubleClick={() => setEditing(true)}
-      bar={<NodeActions id={id} selected={selected} />} ports={<PortHandle type="source" port="text" />}
-      tools={!editing && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-xs" className="nodrag" aria-label={t('Править текст')} onClick={() => setEditing(true)}><Pencil /></Button></TooltipTrigger><TooltipContent>{t('Править')}</TooltipContent></Tooltip>}>
-      {editing
-        ? <Textarea autoFocus aria-label={t('Текст на холсте')} value={data.text ?? ''} onChange={(event) => patch(id, { text: event.target.value, fresh: undefined })} onBlur={() => { setEditing(false); if (!data.text?.trim()) remove(id) }} onKeyDown={(event) => { event.stopPropagation(); spaceToPan(event); if (event.key === 'Escape') setEditing(false) }}
-            className="nodrag nowheel size-full min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent p-3 text-body font-normal text-foreground/85 shadow-none md:text-body focus-visible:ring-0 dark:bg-transparent" />
-        : <ScrollFade><p className="p-3 text-body font-normal text-foreground/85 whitespace-pre-wrap">{data.text || <span className="text-muted-foreground">{t('Текст')}</span>}</p></ScrollFade>}
+    <NodeFrame id={id} selected={selected} icon={FolderOpen} title={data.name || t('Папка проекта')} resize={{ minWidth: 200, minHeight: 80 }}
+      bar={<NodeActions id={id} selected={selected} />} ports={<><PortHandle type="target" port="text" /><PortHandle type="source" port="text" /></>}
+      tools={<Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-xs" className="nodrag" aria-label={t('Выбрать папку')} disabled={busy} onClick={() => void choose()}><FolderOpen /></Button></TooltipTrigger><TooltipContent>{t('Выбрать папку')}</TooltipContent></Tooltip>}>
+      {expanded ? (
+        <div className="nowheel flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 text-body">
+          <p className="break-all text-xs text-muted-foreground">{path || t('Папка не выбрана')}</p>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">{t('Исключения: имя папки или файла, путь или шаблон, по одному в строке')}
+            <Textarea aria-label={t('Исключения')} defaultValue={exclude.join('\n')} onBlur={(event) => patch(id, { exclude: event.target.value.split('\n').map((line) => line.trim()).filter(Boolean) })} onKeyDown={(event) => event.stopPropagation()} className="min-h-20 text-xs" />
+          </label>
+          {scan?.message && <p className="text-xs text-destructive">{scan.message}</p>}
+          <p className="text-xs text-muted-foreground">{t('{n} файлов, {size}', { n: on.length, size: kb(on.reduce((sum, file) => sum + file.size, 0)) })}</p>
+          <ul className="flex flex-col gap-0.5">
+            {files.map((file) => (
+              <li key={file.path} className={cn('flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-muted/50', file.off && 'text-muted-foreground line-through')}>
+                <input type="checkbox" aria-label={file.path} checked={!file.off} onChange={() => toggle(file.path)} />
+                <span className="min-w-0 flex-1 truncate">{file.path}</span><span className="shrink-0 text-muted-foreground">{kb(file.size)}</span>
+                <Button variant="ghost" size="icon-xs" aria-label={t('Открыть файл')} onClick={() => openFile(file.path)}><SquareArrowUpRight /></Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : !path ? (
+        <div className={cn(nodeWell, 'flex flex-col items-start gap-2 p-3')}><Button variant="outline" size="sm" className="nodrag" disabled={busy} onClick={() => void choose()}><FolderOpen />{t('Выбрать папку')}</Button></div>
+      ) : (
+        <div className={cn(nodeWell, 'flex flex-col gap-2 overflow-auto p-3')}>
+          <p className="truncate text-xs text-muted-foreground" title={path}>{path}</p>
+          {scan?.message && <p className="text-xs text-destructive">{scan.message}</p>}
+          <ul className="flex flex-wrap gap-1.5">
+            {root.map((file) => <li key={file.path}><button type="button" className={cn(chip, 'nodrag cursor-pointer', file.off ? 'text-muted-foreground line-through' : 'text-foreground/85')} aria-pressed={!file.off} onClick={() => toggle(file.path)}><FileText className="size-3 text-muted-foreground" />{file.path}</button></li>)}
+            {dirs.map(([dir, row]) => <li key={dir}><button type="button" className={cn(chip, 'nodrag cursor-pointer text-foreground/85')} onClick={() => expand(id)}><FolderOpen className="size-3 text-muted-foreground" />{dir} · {row.on}/{row.all}</button></li>)}
+          </ul>
+          {scan && <p className="text-xs text-muted-foreground">{t('{n} файлов, {size}', { n: on.length, size: kb(on.reduce((sum, file) => sum + file.size, 0)) })}</p>}
+        </div>
+      )}
     </NodeFrame>
   )
 }
 
-// Длинный текст ноды без простыни: вывод (всё до первого заголовка) виден, разделы свёрнуты, по клику раскрываются.
-// Нет заголовков — показываем как есть
+// Текст из строк «Метка: значение» (факты, паспорт) читается на холсте карточками; строка Source — источник над ними.
+// Хоть одна строка без метки — это обычный текст, показываем как есть
+const fieldLine = /^([A-Z][A-Za-z ’'/-]{0,23}):\s+(.+)$/
+export function textFields(text?: string) {
+  const lines = (text ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
+  const fields = lines.map((line) => line.match(fieldLine))
+  if (fields.length < 2 || fields.some((field) => !field)) return null
+  const all = fields.map((field) => ({ label: field![1], value: field![2] }))
+  return { source: all.find((field) => field.label === 'Source')?.value, cards: all.filter((field) => field.label !== 'Source') }
+}
+
+export function TextNode({ id, data, selected }: NodeProps<Node<{ text?: string; title?: string; fresh?: boolean; summary?: string; chips?: string[] }>>) {
+  const { patch, remove, expandedId, expand } = useContext(CanvasEnv)
+  // Компактная карточка (data.chips — чипы с названиями файлов или частей, data.summary — одна строка): на холсте без пустот, текст целиком — по кнопке «Открыть»
+  const fields = textFields(data.text)
+  const card = !fields && Boolean(data.summary || data.chips?.length) && expandedId !== id
+  const [editing, setEditing] = useState(Boolean(data.fresh))
+  const [titleTyping, setTitleTyping] = useState(false) // подпись тащится вместе с нодой, пока в неё не кликнули
+  return (
+    <NodeFrame id={id} selected={selected} icon={Type} title={(data.title !== undefined || selected) ? <input aria-label={t('Название ноды')} placeholder={t('Название')} value={data.title ?? ''} onChange={(event) => patch(id, { title: event.target.value })} onKeyDown={(event) => { event.stopPropagation(); spaceToPan(event) }} {...titleClick} onFocus={() => setTitleTyping(true)} onBlur={() => setTitleTyping(false)}
+        className={cn(titleTyping ? 'nodrag cursor-text' : 'cursor-grab', 'w-full min-w-0 truncate border-0 bg-transparent p-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-foreground outline-none placeholder:text-muted-foreground/60 placeholder:normal-case')} /> : null} resize={{ minWidth: 120, minHeight: 48 }} onDoubleClick={() => (card ? expand(id) : setEditing(true))}
+      bar={<NodeActions id={id} selected={selected} />} ports={<><PortHandle type="target" port="text" /><PortHandle type="source" port="text" /></>}
+      tools={!editing && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-xs" className="nodrag" aria-label={t('Править текст')} onClick={() => setEditing(true)}><Pencil /></Button></TooltipTrigger><TooltipContent>{t('Править')}</TooltipContent></Tooltip>}>
+      <div className={cn(nodeWell, 'flex flex-col')}>
+      {editing
+        ? <Textarea autoFocus aria-label={t('Текст на холсте')} value={data.text ?? ''} onChange={(event) => patch(id, { text: event.target.value, fresh: undefined })} onBlur={() => { setEditing(false); if (!data.text?.trim()) remove(id) }} onKeyDown={(event) => { event.stopPropagation(); spaceToPan(event); if (event.key === 'Escape') setEditing(false) }}
+            className="nodrag nowheel size-full min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent p-3 text-body font-normal text-foreground/85 shadow-none md:text-body focus-visible:ring-0 dark:bg-transparent" />
+        : card
+          ? <div className="flex flex-col items-start gap-2 p-3 pr-3">
+              {data.chips && data.chips.length > 0 && <ul className="flex flex-wrap gap-1.5">{data.chips.map((chip, index) => <li key={index} className="inline-flex items-center gap-1 rounded-md border border-line bg-muted/50 px-2 py-0.5 text-xs text-foreground/85"><FileText className="size-3 text-muted-foreground" />{chip}</li>)}</ul>}
+              {data.summary && <p className="text-xs text-muted-foreground">{data.summary}</p>}
+            </div>
+          : fields
+            ? <ScrollFade><div className="flex flex-col gap-1.5 p-3">
+                {fields.source && <p className="mb-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground"><FileText className="size-3" />{fields.source}</p>}
+                {fields.cards.map((field, index) => (
+                  <div key={index} className="rounded-md bg-muted/50 px-2.5 py-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{field.label}</p>
+                    <p className="mt-0.5 text-body font-normal leading-snug text-foreground/85">{field.value}</p>
+                  </div>
+                ))}
+              </div></ScrollFade>
+          : <ScrollFade><p className="p-3 text-body font-normal text-foreground/85 whitespace-pre-wrap">{data.text || <span className="text-muted-foreground">{t('Текст')}</span>}</p></ScrollFade>}
+      </div>
+    </NodeFrame>
+  )
+}
+
+// Текст ноды целиком, без свёрнутых разделов (владелец 2026-12-02): превью на карточке совпадает с раскрытием, прокрутка внутри ноды
+// Строки «Поле: значение» без пустой строки между ними Markdown склеивает в абзац: whitespace-pre-line оставляет перенос (2026-12-02)
 // Streamdown рисует списки с list-inside: у пункта из нескольких абзацев номер остаётся отдельной строкой, а текст ниже липнет к левому краю.
 // В ноде ставим маркер снаружи и отступ слева — абзацы пункта встают под текстом
 // Таблицы в узкой ноде: колонки не сжимаются до слова в строке, а получают свою ширину, таблица прокручивается вбок; текст в ячейке сверху
-const listFix = '[&_ol]:list-outside [&_ul]:list-outside [&_ol]:pl-5 [&_ul]:pl-5 [&_li>p]:my-1.5 [&_table]:w-max [&_table]:min-w-full [&_td]:min-w-44 [&_th]:min-w-44 [&_td]:max-w-72 [&_td]:align-top [&_td]:text-xs [&_th]:text-xs [&_td]:leading-snug'
+const listFix = '[&_p]:whitespace-pre-line [&_ol]:list-outside [&_ul]:list-outside [&_ol]:pl-5 [&_ul]:pl-5 [&_li>p]:my-1.5 [&_table]:w-max [&_table]:min-w-full [&_td]:min-w-44 [&_th]:min-w-44 [&_td]:max-w-72 [&_td]:align-top [&_td]:text-xs [&_th]:text-xs [&_td]:leading-snug'
 export function FoldedResult({ text }: { text: string }) {
-  const parts = text.split(/\n(?=#{1,3} )/)
-  const hasLead = !/^#{1,3} /.test(parts[0])
-  const lead = hasLead ? parts.shift()! : ''
-  if (!parts.length) return <MessageResponse className={listFix}>{text}</MessageResponse>
-  return (
-    <div className="flex flex-col gap-2">
-      {lead.trim() && <MessageResponse className={listFix}>{lead}</MessageResponse>}
-      {parts.map((part, index) => {
-        const [head, ...rest] = part.split('\n')
-        return (
-          <Collapsible key={index} className="rounded-lg bg-muted/40">
-            <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-body font-normal [&[data-state=open]>svg]:rotate-180">
-              <span className="truncate">{head.replace(/^#+\s*/, '')}</span><ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform" />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="px-3 pb-2"><MessageResponse className={listFix}>{rest.join('\n')}</MessageResponse></CollapsibleContent>
-          </Collapsible>
-        )
-      })}
-    </div>
-  )
+  return <MessageResponse className={listFix}>{text}</MessageResponse>
 }
 
 // Старый HTML — без скриптов; собранный React — с JS в отдельном origin, внутри него ещё sandbox и CSP без сети.
@@ -477,6 +595,7 @@ export const TEMPLATES: { key: string; label: string; hint: string; caption?: [s
     { type: 'agent', title: t('Направления'), instr: t('Придумай 4 по-настоящему разных направления бренда в рамках этих правил и позиционирования. Меняй только то, что ещё открыто: оттенок акцента, характер заголовочного шрифта, скругление углов, композицию hero. Ответ — нумерованный список, один пункт на направление, ровно в такой форме (владелец выбирает по карточке, собранной из полей, поэтому названия полей не менять):\n1. **Короткое имя** — идея одной фразой.\nAccent: #RRGGBB\nPair: ровно одна из этих пар, шрифт заголовка + шрифт текста, у разных направлений пары разные: Newsreader + Hanken Grotesk; Funnel Display + Funnel Sans; Host Grotesk + IBM Plex Mono; Young Serif + Onest; Schibsted Grotesk + Newsreader; Brygada 1918 + Albert Sans; Literata + Familjen Grotesk; Gloock + Public Sans; Atkinson Hyperlegible Next + DM Mono; Libre Caslon Display + Radio Canada Big; Radio Canada Big + Newsreader; Hanken Grotesk + Literata\nHeadline: заголовок hero в голосе направления, до 8 слов\nLayout: одно из centered, split, left (композиция hero: текст по центру над кадром, текст рядом с кадром или крупный текст слева над ним; у разных направлений разная)\nCorners: одно из sharp, soft, pill (скругление кнопок и карточек в этом направлении; у разных направлений разное)\nVerdict: читается ли за 5 секунд, живёт ли знак на 16 px, чем отличается от ближайших продуктов. Другого текста нет.'), stage: 'decision', pick: true },
     { type: 'screen', title: t('Hero направления'), instr: t('Нарисуй hero лендинга 1440×900 в тёмной теме для выбранного направления: графит и один акцент выбранного оттенка на главной кнопке, место под логотип, заголовок, одна строка, одна кнопка и широкая пустая область под кадр продукта. Наши компоненты, без выдуманных брендов и значков-искр.'), stage: 'decision' },
   ] },
+  { key: 'post', label: t('Пост'), hint: t('строка → 3 угла → пост → баннеры'), caption: [t('Одна строка — пост и баннеры.'), t('Материалы из библиотеки и твой голос дают три угла. Выбери угол, затем вариант текста; баннеры под LinkedIn и X соберутся из него. Ничего не публикуется.')], steps: [], graph: true },
   { key: 'brandbook', label: t('Брендбук'), hint: t('бриф и референсы → начертание → цвета и шрифты → брендбук'), caption: [t('От референсов до брендбука.'), t('Выбери начертание, затем палитру и пару шрифтов. Брендбук соберёт голос и применения, а знаком станет первая буква вордмарка.')], steps: [], graph: true },
   { key: 'technique-recipe', label: t('Приём → рецепт'), hint: t('разбор приёма → рецепт в токенах → экран'), caption: [t('Преврати приём в рецепт.'), t('Посмотри, что делают референсы, и получи рецепт в токенах проекта и экран, собранный по нему.')], steps: [
     { type: 'agent', title: t('Разбор приёма'), instr: t('Разбери, на чём держится приём в этих рефах: что именно сделано, сколько шагов, где подсказка и где действие. Начни с вывода в 1–3 предложения.'), stage: 'analysis' },
@@ -507,7 +626,7 @@ export const TEMPLATES: { key: string; label: string; hint: string; caption?: [s
 ]
 
 export type AgentUsage = { input?: number; output?: number; cached?: number; seconds?: number }
-export type AgentData = { held?: boolean; actions?: string[]; autoPick?: boolean; activeAt?: number; productName?: string; comments?: CardComment[]; imageFile?: string; brandMonogram?: boolean; sized?: boolean; fit?: boolean; context?: Array<{ kind: 'card' | 'text' | 'result' | 'group'; id?: string; image?: string; images?: string[]; label: string }>; inputRefs?: string[]; history?: Array<{ result?: string; imageFile?: string; ranAt?: number }>; title?: string; instr?: string; status?: string; result?: string; error?: string; ranAt?: number; stale?: boolean; estimateK?: number; estimateMin?: number; modelLabel?: string; inputNames?: string[]; usage?: AgentUsage[]; pick?: boolean; choice?: number; items?: string[]; needsChoice?: string }
+export type AgentData = { brandMark?: string; fold?: 'entries' | 'headings' | 'lead'; held?: boolean; actions?: string[]; autoPick?: boolean; activeAt?: number; productName?: string; comments?: CardComment[]; imageFile?: string; brandMonogram?: boolean; sized?: boolean; fit?: boolean; context?: Array<{ kind: 'card' | 'text' | 'result' | 'group'; id?: string; image?: string; images?: string[]; label: string }>; inputRefs?: string[]; history?: Array<{ result?: string; imageFile?: string; ranAt?: number }>; title?: string; instr?: string; status?: string; result?: string; error?: string; ranAt?: number; stale?: boolean; estimateK?: number; estimateMin?: number; modelLabel?: string; inputNames?: string[]; usage?: AgentUsage[]; pick?: boolean; choice?: number; items?: string[]; needsChoice?: string }
 // Состояние ноды для строки и индикатора: общее у компактной ноды и у панели результата
 export function agentState(data: AgentData) {
   const status = data.status ?? 'idle'
@@ -515,7 +634,7 @@ export function agentState(data: AgentData) {
   const inputs = data.inputNames ?? []
   const again = status === 'ready' || status === 'error'
   const pending = status === 'pending'
-  const pill = running ? t('работает…') : pending ? t('в очереди') : status === 'error' ? t('ошибка') : ''
+  const pill = running ? t('работает…') : pending ? t('в очереди') : status === 'error' ? t('ошибка') : status === 'ready' && data.stale ? t('устарела') : data.pick && status === 'ready' && !data.stale && data.choice === undefined && !data.autoPick ? t('нужен ты') : ''
   const tip = running ? t('Остановить') : !inputs.length ? t('Подключи слева карточки, подписи или другие ноды') : t('{run} · ≈ {k} тыс. токенов · ~{min} мин', { run: again ? t('Перезапуск') : t('Запуск'), k: data.estimateK ?? '—', min: data.estimateMin ?? 1 })
   const indicator: NodeStatus = running ? 'loading' : status === 'error' ? 'error' : status === 'ready' && !data.stale ? 'success' : 'initial'
   const last = (data.usage ?? []).at(-1)
@@ -556,6 +675,7 @@ function ContextStrip({ items }: { items: ContextItem[] }) {
   )
 }
 
+// Сводки на карточке (data.fold) больше нет (владелец 2026-12-02): в превью весь текст с прокруткой, раскрытие показывает то же самое, только крупнее
 export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData>>) {
   // Поля тащатся вместе с нодой, пока в них не печатаешь: клик ставит фокус (и только тогда nodrag), иначе за любое место ноды её можно двигать
   const [typing, setTyping] = useState<'title' | 'instr' | null>(null)
@@ -581,6 +701,20 @@ export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData
   const waiting = Boolean(data.needsChoice && !old)
   const hasResult = !waiting && Boolean(shown.result || shown.imageFile)
   // Режим pick: результат читается как список вариантов, владелец отмечает один, дальше идёт только он; у прошлой версии отметка недоступна
+  // Выбранный вордмарк из ноды логотипа, подключённой к этой: превью направлений показывают его в шапке
+  const wordmark = useStore((state) => {
+    if (!data.pick) return undefined
+    for (const edge of state.edges) {
+      if (edge.target !== id) continue
+      const node = state.nodeLookup.get(edge.source)?.internals.userNode
+      const source = node ? activeData(node) as AgentData & { brandVisual?: string } : undefined
+      if (source?.brandVisual !== 'wordmark' || !source.result) continue
+      const item = splitItems(source.result)[Number(source.choice ?? 0)]
+      const url = item ? conceptAsset(item, 'Wordmark') : ''
+      if (url) return url
+    }
+    return undefined
+  })
   const pickItems = data.pick && shown.result ? (old ? splitItems(shown.result) : (data.items ?? splitItems(shown.result))) : []
   const mode = view ?? (hasResult || waiting || running || status === 'error' ? 'result' : 'instr')
   // Нода из шаблона (fit) облегает свой результат: высота подбирается под содержимое, без прокрутки внутри и без ручного растягивания;
@@ -630,9 +764,9 @@ export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData
       </div>
       <div className="relative min-h-0 flex-1 px-3 pt-3 pb-1">
         {mode === 'result' ? (
-          <div ref={resultRef} className={cn('nowheel min-h-16 overflow-auto text-body font-normal text-foreground/85', 'h-full', !screen && !image && 'rounded-md bg-background/60 p-3')}>
+          <div ref={resultRef} className={cn('nowheel min-h-16 overflow-auto text-body font-normal text-foreground/85', 'h-full', !screen && !image && 'rounded-md bg-muted/60 p-3')}>
             {running ? <Shimmer>{t('Работает над ответом…')}</Shimmer>
-              : status === 'error' ? <p className="text-destructive">{data.error ?? t('Запуск не удался')}</p>
+              : status === 'error' ? <AgentError className="text-destructive" message={data.error ?? t('Запуск не удался')} />
               : hasResult ? (screen
                 ? <><ScaledFrame key={at} html={shown.result!} maxH="fill" interactive={expanded && !commenting && !editingScreen} editing={expanded && editingScreen && !old} onEdited={(edit) => editText?.(id, edit.from, edit.to)} commenting={commenting && !old && !editingScreen} onPick={(event) => setCompose(event)} overlay={!old && data.comments?.some((item) => item.x !== undefined) ? <PinLayer comments={data.comments} active={false} onHover={() => {}} onSave={() => {}} onCancel={() => {}} /> : undefined} />
                   {compose && (
@@ -643,7 +777,7 @@ export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData
                 : image && shown.imageFile
                   ? <div className={cn('relative mx-auto w-fit', expanded && zoomed ? '' : 'h-full max-w-full')}><img src={shown.imageFile} alt={data.title ?? t('Картинка')} className={cn(expanded && zoomed ? 'block max-w-none rounded-md' : 'block h-full w-auto max-w-full rounded-md object-contain', data.brandMonogram ? 'bg-white' : 'bg-background/60')} />{!old && <PinLayer comments={data.comments ?? []} active={commenting} onHover={() => {}} onCancel={() => {}} onSave={(text, x, y) => patch(id, { comments: [...(data.comments ?? []), { id: `c-${Date.now()}`, text, at: Date.now(), x, y }] })} />}</div>
                   : data.pick && pickItems.length >= 2
-                    ? <VariantList nodeId={id} items={pickItems} choice={data.choice ?? (data.autoPick ? 0 : undefined)} old={old} busy={running} product={data.productName} canRedo onChoose={(index) => patch(id, { choice: index })} />
+                    ? <BrandMarkContext.Provider value={data.brandMark}><BrandWordmarkContext.Provider value={wordmark}><VariantList nodeId={id} items={pickItems} choice={data.choice ?? (data.autoPick ? 0 : undefined)} old={old} busy={running} product={data.productName} canRedo onChoose={(index) => patch(id, { choice: index })} /></BrandWordmarkContext.Provider></BrandMarkContext.Provider>
                     : <FoldedResult text={shown.result!} />)
               : <p className="text-muted-foreground">{waiting ? t('Ожидает выбора в ноде «{name}»', { name: data.needsChoice! }) : t('Результата ещё нет. Напиши инструкцию и запусти.')}</p>}
           </div>
@@ -672,7 +806,7 @@ export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData
         <Button variant="ghost" size="icon-sm" className="nodrag size-8 shrink-0 rounded-lg bg-muted/60 [&_svg]:size-4" aria-label={t('Добавить в контекст')} onClick={() => addInput(id)}><Plus /></Button>
         <span className="min-w-0 flex-1" />
         {!image && <Select value={(data as { model?: string }).model ?? 'default'} onValueChange={(value) => patch(id, { model: value === 'default' ? undefined : value })}>
-          <SelectTrigger aria-label={t('Модель ноды')} size="sm" className="nodrag h-7 max-w-[160px] shrink-0 gap-1 rounded-lg border-0 bg-muted/60 px-3 text-xs shadow-none"><SelectValue>{data.modelLabel ?? t('Модель')}</SelectValue></SelectTrigger>
+          <SelectTrigger aria-label={t('Модель ноды')} size="sm" className="nodrag h-7 max-w-[160px] shrink-0 gap-1 rounded-lg border-0 bg-muted/60 px-3 text-xs shadow-none"><SelectValue>{data.modelLabel ?? (defaultModel || t('Модель'))}</SelectValue></SelectTrigger>
           <SelectContent align="start">
             <SelectItem className="text-xs" value="default">{t('По умолчанию')}{defaultModel ? ` · ${defaultModel}` : ''}</SelectItem>
             {models.map((model) => <SelectItem className="text-xs" key={model.key} value={model.key}>{model.label}</SelectItem>)}
@@ -719,29 +853,7 @@ export function GroupNode({ id, data, selected }: NodeProps<Node<{ groupKind?: s
   // На дальнем плане действия по наведению не показываем: они не масштабируются вместе с нодой, мимо них легко попасть в карточку
   const zoom = useStore((state) => state.transform[2])
   const expanded = useContext(CanvasEnv).expandedId === id
-  const [gridElement, setGridElement] = useState<HTMLUListElement | null>(null)
-  const [mosaic, setMosaic] = useState<MosaicBox[]>([])
-  const memberKey = members.map((item) => `${item.id}:${item.image ?? ''}`).join('|')
-  useEffect(() => {
-    const el = gridElement
-    if (!el || list || !members.length) return
-    const measure = () => {
-      const css = getComputedStyle(el)
-      const width = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
-      const height = el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)
-      const ratios = [...el.children].map((item) => {
-        const img = item.querySelector('img')
-        return img?.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1
-      })
-      const next = materialMosaic(ratios, width, height, parseFloat(css.gap) || 0).map((box) => ({ ...box, left: box.left + parseFloat(css.paddingLeft), top: box.top + parseFloat(css.paddingTop) }))
-      setMosaic((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    el.addEventListener('load', measure, true)
-    measure()
-    return () => { observer.disconnect(); el.removeEventListener('load', measure, true) }
-  }, [gridElement, list, data.open, memberKey])
+  // Колонки одной ширины, превью в своей пропорции (владелец 2026-12-02): без обрезки и полей; мозаика резала кадры по-разному
   const low = !expanded && zoom < 0.6
   const isList = data.groupKind === 'list'
   // Кнопки плитки (Solar): открыть — «развернуть» в рамке, на холст — квадрат со стрелкой ↗, убрать — крестик в рамке; все по 14 px, убрать — крестик (из папки, подборки или списка)
@@ -795,24 +907,26 @@ export function GroupNode({ id, data, selected }: NodeProps<Node<{ groupKind?: s
       className={cn('min-h-[200px] min-w-[240px]', data.sized ? 'size-full' : 'h-[400px] w-[400px]')} bodyClassName="relative p-0"
       resize={{ minWidth: 240, minHeight: 200, onEnd: () => patch(id, { sized: true, fit: false }) }}
       bar={<NodeBar id={id} selected={selected} hasOut />}
-      ports={<PortHandle type="source" port="material" add={outgoing.has(id) ? undefined : () => addNext(id)} />}>
+      ports={<><PortHandle type="target" port="material" /><PortHandle type="source" port="material" add={outgoing.has(id) ? undefined : () => addNext(id)} /></>}>
         {members.length > 0 && (
-          <ul ref={setGridElement} className={cn('nowheel size-full min-h-0 overflow-auto p-2 [scrollbar-width:thin]', !expanded && 'pb-14', list ? 'flex flex-col gap-1.5' : 'relative block gap-2')} aria-label={t('Состав')}>
-            {members.map((item, index) => list ? (
+          <div className={cn('nowheel size-full min-h-0 overflow-auto p-2 [scrollbar-width:thin]', !expanded && 'pb-14')}>
+          <ul className={cn(list ? 'flex flex-col gap-1.5' : cn('block gap-2', expanded ? 'columns-[280px]' : 'columns-[150px]'))} aria-label={t('Состав')}>
+            {members.map((item) => list ? (
               <li key={item.id} className="flex shrink-0 items-center gap-2 rounded-md bg-muted/50 p-1.5">
                 <span className="size-9 shrink-0 overflow-hidden rounded-lg bg-muted">{item.image && <img src={item.image} alt="" loading="lazy" draggable={false} className="size-full object-cover" />}</span>
                 <span className="min-w-0 flex-1 truncate text-xs">{item.title}</span>
                 {pill(item, '')}
               </li>
             ) : (
-              <li key={item.id} style={mosaic[index]} className="group/thumb absolute min-h-0 min-w-0 overflow-hidden rounded-md bg-muted/50">
-                <span className="flex size-full items-center justify-center overflow-hidden rounded-sm bg-muted">
-                  {item.image ? <img src={item.image} alt={item.title} loading="lazy" draggable={false} className="block size-full object-contain" /> : <span className="flex size-full items-center p-2 text-[10px] leading-tight text-muted-foreground"><span className="line-clamp-4">{item.text ?? item.title}</span></span>}
+              <li key={item.id} className="group/thumb relative mb-2 break-inside-avoid overflow-hidden rounded-md bg-muted">
+                <span className="block">
+                  {item.image ? <img src={item.image} alt={item.title} loading="lazy" draggable={false} className="block h-auto w-full" /> : <span className="flex aspect-[16/10] items-center p-2 text-[10px] leading-tight text-muted-foreground"><span className="line-clamp-4">{item.text ?? item.title}</span></span>}
                 </span>
                 {pill(item, 'absolute bottom-3 left-1/2 -translate-x-1/2 opacity-0 transition-opacity group-hover/thumb:opacity-100 focus-within:opacity-100')}
               </li>
             ))}
           </ul>
+          </div>
         )}
         {!expanded && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-card via-card/85 to-transparent px-2 pt-8 pb-2 [&>*]:pointer-events-auto">{controls}</div>}
     </NodeFrame>
@@ -822,15 +936,17 @@ export const plural = (n: number) => (form(n) === 'one' ? t('материал') 
 
 // Нода «Выбор» — отдельное действие человека: показывает варианты из ноды слева, владелец отмечает один, дальше идёт только он. Модель не зовёт, ничего не стоит
 // Список вариантов с выбором одного: общий для ноды «Выбор» и для агентной ноды в режиме pick. Направления бренда рисуются мини-hero, остальное текстом
+// Выбирать можно в любой показанной версии (владелец 2026-12-02): стрелки делают версию текущей, и дальше по цепочке идёт она вместе с выбором
 export function VariantList({ nodeId, items, choice, old, busy, product, onChoose, canRedo }: { nodeId: string; items: string[]; choice?: number; old: boolean; busy: boolean; product?: string; onChoose: (index: number) => void; canRedo: boolean }) {
   const { redoItem, expandedId } = useContext(CanvasEnv)
   return (
-    <RadioGroup value={!old && choice !== undefined ? String(choice) : ''} onValueChange={(value) => { if (!old) onChoose(Number(value)) }} className={cn('nodrag nowheel min-h-0 flex-1 content-start gap-1.5 overflow-auto', expandedId === nodeId && items.some((item) => /(?:^|\n)(?:Wordmark|Symbol|Background):/.test(item)) && 'compact:grid-cols-3')}>
+    <RadioGroup value={choice !== undefined ? String(choice) : ''} onValueChange={(value) => onChoose(Number(value))} className={cn('nodrag nowheel min-h-0 flex-1 content-start gap-1.5 overflow-auto', expandedId === nodeId && items.some((item) => /(?:^|\n)(?:Wordmark|Symbol|Background):/.test(item)) && 'compact:grid-cols-3')}>
       {items.map((item, index) => (
-        <label key={index} className={cn('group/option relative flex items-start gap-2 rounded-lg border border-line p-2 text-xs', old ? 'cursor-default' : 'cursor-pointer', !old && choice === index && 'border-primary bg-muted/40', busy && 'opacity-60')}>
-          <RadioGroupItem value={String(index)} disabled={old} className="mt-0.5" />
+        <label key={index} className={cn('group/option relative flex items-start gap-2 rounded-lg border border-line p-2 text-xs', 'cursor-pointer', choice === index && 'border-primary bg-muted/40', busy && 'opacity-60')}>
+          <RadioGroupItem value={String(index)} className="mt-0.5" />
           {canRedo && !old && <Tip label={t('Другой вариант')}><Button type="button" variant="ghost" size="icon-xs" className="nodrag absolute top-1.5 right-1.5 size-6 opacity-0 transition-opacity group-hover/option:opacity-100 focus-visible:opacity-100" aria-label={t('Другой вариант')} disabled={busy} onClick={(event) => { event.preventDefault(); redoItem(nodeId, index) }}><RotateCcw /></Button></Tip>}
-          {(() => { const direction = parseDirection(item); const image = conceptAsset(item, 'Wordmark') || conceptAsset(item, 'Sign'); const symbol = cleanSymbol(routeField(item, 'Symbol')); const title = item.match(/\*\*([^*]+)\*\*/)?.[1] ?? `${index + 1}`; const idea = item.split('\n')[0].replace(/^(?:[-*]\s+|\d+[.)]\s+)/, '').replace(/\*\*[^*]+\*\*/, '').replace(/^[\s—–:.-]+/, ''); return symbol ? <span className="flex min-w-0 flex-1 flex-col gap-3"><span className="text-sm font-medium">{title}</span><span className="flex min-h-48 w-full flex-col items-center justify-center gap-5 rounded-lg bg-white p-4 text-black"><span className="block size-32 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: symbol }} /><span className="flex items-end gap-5"><span className="block size-8 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: symbol }} /><span className="block size-4 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: symbol }} /></span></span><span className="text-sm leading-snug text-muted-foreground">{idea}</span></span> : image ? <span className="flex min-w-0 flex-1 flex-col gap-3"><span className="text-sm font-medium">{title}</span><img src={image} alt={item.includes('Sign:') ? `Sign ${index + 1}` : `Wordmark ${index + 1}`} className="block aspect-[3/2] w-full rounded-lg bg-white object-contain" /><span className="text-sm leading-snug text-muted-foreground">{idea}</span></span> : direction ? <DirectionCard direction={direction} product={product ?? 'Refkit'} selected={!old && choice === index} /> : <span className="min-w-0 flex-1"><MessageResponse>{item.replace(/^(?:[-*]\s+|\d+[.)]\s+)/, '')}</MessageResponse></span> })()}
+          {/* Вариант лого — только картинка, без названия, пояснения и белой подложки (владелец 2026-12-02): тёмные буквы на белом PNG в тёмной теме инвертируются и смешиваются screen, остаются белые буквы; название в alt */}
+          {(() => { const direction = parseDirection(item); const image = conceptAsset(item, 'Wordmark') || conceptAsset(item, 'Sign'); const symbol = cleanSymbol(routeField(item, 'Symbol')); const title = item.match(/\*\*([^*]+)\*\*/)?.[1] ?? `${index + 1}`; const idea = item.split('\n')[0].replace(/^(?:[-*]\s+|\d+[.)]\s+)/, '').replace(/\*\*[^*]+\*\*/, '').replace(/^[\s—–:.-]+/, ''); return symbol ? <span className="flex min-w-0 flex-1 flex-col gap-3"><span className="text-sm font-medium">{title}</span><span className="flex min-h-48 w-full flex-col items-center justify-center gap-5 rounded-lg bg-white p-4 text-black"><span className="block size-32 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: symbol }} /><span className="flex items-end gap-5"><span className="block size-8 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: symbol }} /><span className="block size-4 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: symbol }} /></span></span><span className="text-sm leading-snug text-muted-foreground">{idea}</span></span> : image ? <img src={image} alt={title} className="block aspect-[5/2] min-w-0 flex-1 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen" /> : direction ? <DirectionCard direction={direction} product={product ?? 'Refkit'} selected={choice === index} /> : <span className="min-w-0 flex-1"><MessageResponse>{item.replace(/^(?:[-*]\s+|\d+[.)]\s+)/, '')}</MessageResponse></span> })()}
         </label>
       ))}
     </RadioGroup>
@@ -901,7 +1017,21 @@ export function GhostEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, 
   const [path] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
   return <BaseEdge path={path} style={{ strokeWidth: 2, strokeDasharray: '6 5', opacity: 0.7, stroke: 'var(--port-text)' }} />
 }
-export const edgeTypes = { flow: FlowEdge, running: AnimatedSvgEdge, ghost: GhostEdge }
-export const nodeTypes = { card: memo(CardNode), frame: memo(FrameNode), text: memo(TextNode), agent: memo(AgentNode), screen: memo(AgentNode), image: memo(AgentNode), choice: memo(ChoiceNode), group: memo(GroupNode) }
+// Стрелка (grill-canvas-arrows.md): смысл «из этого в это», не данные — тонкая сплошная линия цвета подписи с наконечником, как коннектор FigJam (владелец 2026-11-21: пунктир не нравится);
+// без бегущей точки и без кнопок «вставить ноду», чтобы не путалась со связью-данными (та цветная, по типу порта)
+export function ArrowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected }: EdgeProps) {
+  const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+  const color = selected ? 'var(--primary)' : 'var(--muted-foreground)'
+  return (
+    <>
+      <defs><marker id={`arrow-${id}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9 z" style={{ fill: color }} /></marker></defs>
+      <BaseEdge id={id} path={path} markerEnd={`url(#arrow-${id})`} style={{ stroke: color, strokeWidth: 1.5 }} />
+    </>
+  )
+}
+export const edgeTypes = { flow: FlowEdge, running: AnimatedSvgEdge, ghost: GhostEdge, arrow: ArrowEdge }
+// Подборка: библиотечная рисуется как раньше, папка на диске (groupKind 'disk') — чипами файлов
+const GroupSwitch = (props: NodeProps<Node<{ groupKind?: string; name?: string; count?: number; sized?: boolean; view?: 'grid' | 'list'; filter?: string; key?: string; asAssets?: boolean; open?: boolean; members?: Array<{ id: string; title: string; image?: string; text?: string; node?: string; kind?: string; cat?: string }> }>>) => props.data.groupKind === 'disk' ? <DiskGroupNode {...(props as unknown as NodeProps<Node<{ name?: string; path?: string; exclude?: string[]; off?: string[] }>>)} /> : <GroupNode {...props} />
+export const nodeTypes = { card: memo(CardNode), frame: memo(FrameNode), text: memo(TextNode), agent: memo(AgentNode), screen: memo(AgentNode), image: memo(AgentNode), choice: memo(ChoiceNode), group: memo(GroupSwitch) }
 export const edgeOptions = { type: 'default', style: { strokeWidth: 2, stroke: 'var(--muted-foreground)' } } as const
 

@@ -238,6 +238,32 @@ export function measureScreen(innerHtml: string, dir: string): Promise<ScreenMet
     try { done(raw ? (JSON.parse(raw.replace(/&quot;/g, '"').replace(/&amp;/g, '&')) as ScreenMetrics) : null) } catch { done(null) }
   }))
 }
+// Снимок страницы во всю высоту («Копировать картинкой»): сначала Chrome меряет высоту документа в окне w×900, потом снимает окно во всю эту высоту.
+// vh в CSS заранее переводятся в пиксели окна 900: иначе в высоком окне секции на 100vh растянулись бы на всю страницу.
+// Меняются только значения внутри {…} и style="…", а не селекторы: у Tailwind в именах классов тоже есть vh (.h-\[100vh\])
+export async function fullPageShot(html: string, dir: string, w: number, out: string, maxH = 16000) {
+  const px = (css: string) => css.replace(/(\d*\.?\d+)[sdl]?vh\b/g, (_, n: string) => `${Math.round(Number(n) * 9)}px`)
+  const fixed = html.replace(/\{[^{}]*\}/g, px).replace(/style="[^"]*"/gi, px)
+  const page = join(dir, 'page.html')
+  writeFileSync(page, fixed)
+  // Замер: скрипт после отрисовки заменяет документ одной строкой с высотой, чтобы --dump-dom не тащил всю страницу
+  const probe = join(dir, 'probe.html')
+  const measure = `<script>setTimeout(function(){var h=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);document.documentElement.innerHTML='<body><pre id="refkit-h">'+h+'</pre></body>'},1500)</script>`
+  writeFileSync(probe, fixed.includes('</body>') ? fixed.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${measure}</body>`) : fixed + measure)
+  const run = (args: string[], timeout: number) => new Promise<string>((done, fail) => {
+    const profile = chromeProfile()
+    execFile(chrome, ['--headless=new', profile.arg, '--use-mock-keychain', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', ...args], { timeout, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => { profile.drop(); if (error) fail(error); else done(String(stdout)) })
+  })
+  const dom = await run(['--virtual-time-budget=4000', `--window-size=${w},900`, '--dump-dom', `file://${probe}`], 60000)
+  const measured = Number(dom.match(/<pre id="refkit-h">(\d+)<\/pre>/)?.[1] ?? 0)
+  if (!measured) throw new Error('height')
+  const h = Math.min(maxH, measured)
+  const raw = join(dir, 'raw.png')
+  // Как у кадра экрана: окно чуть выше нужного (у headless-Chrome снизу бывает полоса), лишнее отрезается
+  await run(['--virtual-time-budget=4000', `--window-size=${w},${h + 120}`, `--screenshot=${raw}`, `file://${page}`], 90000).catch((error) => { if (!existsSync(raw)) throw error })
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', raw, '-vf', `crop=${w}:${h}:0:0`, out])
+  return { w, h, cut: measured > maxH }
+}
 export function screenshot(html: string, out: string, w: number, h: number, waitMs = 0) {
   const profile = chromeProfile()
   try { execFileSync(chrome, ['--headless=new', profile.arg, '--use-mock-keychain', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', ...(waitMs ? [`--virtual-time-budget=${waitMs}`] : []), `--window-size=${w},${h}`, `--screenshot=${out}`, `file://${html}`], { stdio: 'ignore', timeout: 30000 }) } finally { profile.drop() }

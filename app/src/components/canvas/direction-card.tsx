@@ -1,5 +1,5 @@
 import { conceptWordmark } from '../../../shared/brand-concepts.mjs'
-import { useState } from 'react'
+import { createContext, useContext, useState, useId } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { MessageResponse } from '@/components/ai-elements/message'
 import { cn } from '@/lib/utils'
@@ -16,7 +16,7 @@ export const DIRECTION_PAIRS = Object.fromEntries(Object.entries(FONT_PAIRS).map
 const INTER = "'Inter Variable', sans-serif"
 export const DIRECTION_PAIR_NAMES = PAIR_NAMES
 
-export type Direction = { layout: 'centered' | 'split' | 'left'; corners: 'sharp' | 'soft' | 'pill'; name: string; idea: string; accent: string; pair: string; headline: string; verdict: string; symbol?: string; lettering?: string; wordmark?: string; palette?: { background: string; surface: string; text: string; support: string } }
+export type Direction = { layout: 'centered' | 'split' | 'left'; corners: 'sharp' | 'soft' | 'pill'; name: string; idea: string; accent: string; pair: string; headline: string; sub?: string; button?: string; verdict: string; symbol?: string; lettering?: string; wordmark?: string; palette?: { background: string; surface: string; text: string; support: string } }
 
 // Поле ищется где угодно в пункте: модель иногда кладёт «Accent:» в ту же строку, что и идею
 const field = (text: string, key: string) => text.match(new RegExp(`(?:^|\\s)${key}:[ \\t]*([^\\n]*)`, 'i'))?.[1].trim() ?? ''
@@ -32,7 +32,7 @@ export function parseDirection(item: string): Direction | null {
   const color = (key: string) => field(text, key).match(/#[0-9a-f]{6}\b/i)?.[0]
   const background = color('Background'), surface = color('Surface'), body = color('Text'), support = color('Support')
   const palette = background && surface && body && support ? { background, surface, text: body, support } : undefined
-  return { layout: /center/i.test(field(text, 'Layout')) ? 'centered' : /split/i.test(field(text, 'Layout')) ? 'split' : 'left', corners: /pill/i.test(field(text, 'Corners')) ? 'pill' : /sharp/i.test(field(text, 'Corners')) ? 'sharp' : 'soft', name, idea, accent, pair, headline: field(text, 'Headline') || 'Drop anything. Get the gist.', verdict: field(text, 'Verdict'), lettering: field(text, 'Lettering') || undefined, wordmark: conceptWordmark(text) || undefined, symbol: cleanSymbol(field(text, 'Symbol')) || undefined, palette }
+  return { layout: /center/i.test(field(text, 'Layout')) ? 'centered' : /split/i.test(field(text, 'Layout')) ? 'split' : 'left', corners: /pill/i.test(field(text, 'Corners')) ? 'pill' : /sharp/i.test(field(text, 'Corners')) ? 'sharp' : 'soft', name, idea, accent, pair, headline: field(text, 'Headline') || 'Drop anything. Get the gist.', sub: field(text, 'Sub') || undefined, button: field(text, 'Button') || undefined, verdict: field(text, 'Verdict'), lettering: field(text, 'Lettering') || undefined, wordmark: conceptWordmark(text) || undefined, symbol: cleanSymbol(field(text, 'Symbol')) || undefined, palette }
 }
 
 // Цвет текста на акценте: белый или графит, смотря где контраст выше (WCAG); на тёмно-синем и фиолетовом чёрный текст нечитаем, на светлом оранжевом — белый
@@ -45,16 +45,44 @@ const RADIUS = { sharp: { button: '2px', tile: '4px' }, soft: { button: '8px', t
 // Мини-hero направления (2026-10-27, владелец: «хочу видеть, как это смотрится в hero, а не карточку с иконками»): название продукта словом в шрифте
 // заголовка, заголовок, строка поддержки, кнопка и рамка под кадр — в цвете, паре и скруглении направления; раскладка из поля Layout.
 // Логотип не рисуем: имя продукта берётся из брифа, название направления на странице не встречается
+// Утверждённая буква бренда (data.brandMark ноды): в мини-странице направления стоит фавиконкой вместо схемы нод
+export const BrandMarkContext = createContext<string | undefined>(undefined)
+// Выбранный леттеринг из ноды логотипа выше по цепочке: в шапке мини-страницы вместо имени шрифтом направления (владелец 2026-12-02)
+export const BrandWordmarkContext = createContext<string | undefined>(undefined)
+
+// Леттеринг в цвет акцента (владелец 2026-12-02): PNG тёмный на белом, SVG-фильтр делает светлое прозрачным, а буквы красит в акцент
+function WordmarkInAccent({ src, accent, alt }: { src: string; accent: string; alt: string }) {
+  const id = useId().replace(/:/g, '')
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(accent.slice(at, at + 2), 16) / 255)
+  return (
+    <>
+      <svg aria-hidden width="0" height="0" className="absolute"><filter id={id} x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={`0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} -0.333 -0.333 -0.333 0 1`} /></filter></svg>
+      <img src={src} alt={alt} className="block h-[22px] w-auto -my-1 -ml-1.5" style={{ filter: `url(#${id})` }} />
+    </>
+  )
+}
+
 function MiniHero({ direction, product }: { direction: Direction; product: string }) {
+  const mark = useContext(BrandMarkContext)
+  const wordmark = useContext(BrandWordmarkContext)
   const radius = RADIUS[direction.corners]
   const faces = DIRECTION_PAIRS[direction.pair] ?? { display: INTER, text: INTER, label: INTER }
   const weight = DIRECTION_PAIRS[direction.pair]?.weight ?? 600
   const ink = onAccent(direction.accent)
-  const button = <span className="inline-block px-2.5 py-1 text-[9px] font-medium" style={{ borderRadius: radius.button, backgroundColor: direction.accent, color: ink, fontFamily: faces.text }}>{t('Запросить доступ')}</span>
-  const headline = <span className={cn('block leading-[1.08]', direction.layout === 'left' ? 'text-[22px]' : 'text-[19px]')} style={{ fontFamily: faces.display, fontWeight: weight }}>{direction.headline}</span>
-  const sub = <span className="mt-1.5 block text-[9px] leading-snug text-white/60" style={{ fontFamily: faces.text }}>{t('Картинки, ролики, статьи, заметки. Агент разбирает, ты правишь.')}</span>
-  // Рамка под кадр продукта: три «ноды» со связью акцентным цветом
-  const frame = (
+  // Со знаком бренда превью всегда «текст слева, знак справа» (владелец 2026-12-02): центр со знаком под текстом выглядел пусто
+  const layout = mark ? 'split' : direction.layout
+  const button = <span className="inline-block px-2.5 py-1 text-[9px] font-medium" style={{ borderRadius: radius.button, backgroundColor: direction.accent, color: ink, fontFamily: faces.text }}>{direction.button ?? t('Запросить доступ')}</span>
+  const headline = <span className={cn('block leading-[1.08]', layout === 'left' ? 'text-[22px]' : 'text-[19px]')} style={{ fontFamily: faces.display, fontWeight: weight }}>{direction.headline}</span>
+  // Подпись — из текста лендинга (поле Sub); без него подписи нет, своей не выдумываем
+  const sub = direction.sub ? <span className="mt-1.5 block text-[9px] leading-snug text-white/60" style={{ fontFamily: faces.text }}>{direction.sub}</span> : null
+  // Рамка под кадр продукта: фавиконка из утверждённой буквы в цвете акцента, без неё — три «ноды» со связью акцентным цветом
+  const frame = mark ? (
+    <span className="grid h-full min-h-[44px] w-full place-items-center">
+      <span className="grid aspect-square h-full max-h-28 place-items-center" style={{ borderRadius: radius.tile === '999px' ? '22%' : radius.tile, backgroundColor: direction.accent }}>
+        <span aria-hidden className="block size-[66%]" style={{ backgroundColor: ink, maskImage: `url("${mark}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' }} />
+      </span>
+    </span>
+  ) : (
     <span className="relative block h-full min-h-[44px] w-full overflow-hidden border border-white/10 bg-white/[0.04]" style={{ borderRadius: radius.tile === '999px' ? '14px' : radius.tile }}>
       <span className="absolute top-1/2 left-[14%] h-px w-[72%]" style={{ backgroundColor: direction.accent }} />
       {[14, 44, 74].map((x) => <span key={x} className="absolute top-1/2 h-4 w-[12%] -translate-y-1/2 border border-white/20 bg-[#1c1c1c]" style={{ left: `${x}%`, borderRadius: radius.tile === '999px' ? '6px' : '3px' }} />)}
@@ -63,12 +91,13 @@ function MiniHero({ direction, product }: { direction: Direction; product: strin
   return (
     <span className="flex aspect-[16/10] w-full flex-col overflow-hidden rounded-lg border border-white/10 bg-[#141414] p-3 text-white">
       <span className="flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-[11px]" style={{ fontFamily: faces.display, fontWeight: weight }}>{direction.symbol && <span aria-hidden className="block size-3.5 shrink-0" style={{ color: direction.accent }} dangerouslySetInnerHTML={{ __html: direction.symbol }} />}{product}</span>
-        <span className="flex gap-2 text-[8px] text-white/50" style={{ fontFamily: faces.label }}><span>{t('Как это работает')}</span><span>{t('Память')}</span></span>
+        {/* Вордмарк — чёрный на белом PNG: инверсия и screen оставляют на тёмной шапке только белые буквы */}
+        {wordmark ? <WordmarkInAccent src={wordmark} accent={direction.accent} alt={product} /> : <span className="flex items-center gap-1.5 text-[11px]" style={{ fontFamily: faces.display, fontWeight: weight }}>{direction.symbol && <span aria-hidden className="block size-3.5 shrink-0" style={{ color: direction.accent }} dangerouslySetInnerHTML={{ __html: direction.symbol }} />}{product}</span>}
+        <span className="flex gap-2 text-[8px] text-white/50" style={{ fontFamily: faces.label }}><span>{t('Как это работает')}</span></span>
       </span>
-      {direction.layout === 'split' ? (
+      {layout === 'split' ? (
         <span className="mt-2 grid min-h-0 flex-1 grid-cols-2 items-center gap-3"><span>{headline}{sub}<span className="mt-2 block">{button}</span></span><span className="block h-[70%]">{frame}</span></span>
-      ) : direction.layout === 'centered' ? (
+      ) : layout === 'centered' ? (
         <span className="mt-2 flex min-h-0 flex-1 flex-col items-center text-center"><span className="mt-1 block max-w-[85%]">{headline}{sub}<span className="mt-2 block">{button}</span></span><span className="mt-2 block min-h-0 w-full flex-1">{frame}</span></span>
       ) : (
         <span className="mt-2 flex min-h-0 flex-1 flex-col"><span className="block max-w-[80%]">{headline}{sub}<span className="mt-2 block">{button}</span></span><span className="mt-2 block min-h-0 w-full flex-1">{frame}</span></span>

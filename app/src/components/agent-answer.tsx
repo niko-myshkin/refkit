@@ -81,18 +81,18 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
 // Ссылка card:<id> — карточка библиотеки: onCard открывает её; где открыть нечем — остаётся просто текстом
 export function AgentAnswer({ text, onCard }: { text: string; onCard?: (id: string) => void }) {
   return (
-    <div className="text-body" data-text>
+    <div className="text-xs" data-text>
       <Markdown
         remarkPlugins={[remarkBreaks]}
         // По умолчанию Markdown вычищает незнакомые схемы ссылок — card: пропускаем
         urlTransform={(url) => url.startsWith('card:') ? url : defaultUrlTransform(url)}
         components={{
-          p: ({ children }) => <p className="my-4 first:mt-0 last:mb-0">{children}</p>,
-          ul: ({ children }) => <ul className="my-4 list-disc space-y-2.5 pl-5 first:mt-0 last:mb-0">{children}</ul>,
-          ol: ({ children }) => <ol className="my-4 list-decimal space-y-2.5 pl-5 first:mt-0 last:mb-0">{children}</ol>,
-          h1: ({ children }) => <h3 className="mb-2 mt-5 font-semibold first:mt-0">{children}</h3>,
-          h2: ({ children }) => <h3 className="mb-2 mt-5 font-semibold first:mt-0">{children}</h3>,
-          h3: ({ children }) => <h3 className="mb-2 mt-5 font-semibold first:mt-0">{children}</h3>,
+          p: ({ children }) => <p className="my-2.5 first:mt-0 last:mb-0">{children}</p>,
+          ul: ({ children }) => <ul className="my-2.5 list-disc space-y-1.5 pl-5 first:mt-0 last:mb-0">{children}</ul>,
+          ol: ({ children }) => <ol className="my-2.5 list-decimal space-y-1.5 pl-5 first:mt-0 last:mb-0">{children}</ol>,
+          h1: ({ children }) => <h3 className="mb-1 mt-3 font-semibold first:mt-0">{children}</h3>,
+          h2: ({ children }) => <h3 className="mb-1 mt-3 font-semibold first:mt-0">{children}</h3>,
+          h3: ({ children }) => <h3 className="mb-1 mt-3 font-semibold first:mt-0">{children}</h3>,
           a: ({ children, href }) => href?.startsWith('card:')
             // ссылкой, а не кнопкой: кнопка в Chrome всегда inline-block и рвёт строку длинным названием
             ? onCard ? <a href={`#${href.slice(5)}`} className="underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground" onClick={(event) => { event.preventDefault(); onCard(href.slice(5)) }}>{children}</a> : <>{children}</>
@@ -124,7 +124,7 @@ export function WorkedFor({ steps, usage, model }: { steps?: { thought: number; 
   if (!items.length) return null
   return (
     <Collapsible className="border-b border-foreground/10 pb-2">
-      <CollapsibleTrigger className="group flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
         {seconds > 0 ? t('Работал {seconds} с', { seconds }) : items[0]}<ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" />
       </CollapsibleTrigger>
       <CollapsibleContent>

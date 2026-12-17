@@ -36,7 +36,7 @@ import { CommentFeed, type CardComment } from '@/components/comment-feed'
 import { PinLayer } from '@/components/pin-layer'
 import { CollectionPicker } from '@/components/collection-picker'
 import { SuggestionList } from '@/components/suggestion-list'
-import { depthLevels, library, progressMeta, shelfName, type Action, type AgentProgress, type Depth, type Digest, type Estimate, type Kind, type ModelSettings, type Turn, type Usage, type Found } from '@/lib/library'
+import { LIB, depthLevels, library, progressMeta, shelfName, type Action, type AgentProgress, type Depth, type Digest, type Estimate, type Kind, type ModelSettings, type Turn, type Usage, type Found } from '@/lib/library'
 import { DepthControl } from './DepthControl'
 import { NearList } from '@/components/near-list'
 
@@ -101,7 +101,7 @@ function RefCard({ onStage, reference, collections, onCreateCollection, media, o
   const [noteText, setNoteText] = useState('')
   // Правка заметки диффом меняет text.txt — перечитываем, когда статус правки поменялся (и без кэша браузера)
   const editStamp = (reference.thread ?? []).map((turn) => turn.edit?.target === 'note' ? turn.edit.status : '').join()
-  useEffect(() => { if (readable) fetch(`/library/${reference.id}/text.txt?t=${Date.now()}`).then((response) => response.text()).then(setNoteText).catch(() => setNoteText('')) }, [readable, reference.id, editStamp])
+  useEffect(() => { if (readable) fetch(`${LIB}${reference.id}/text.txt?t=${Date.now()}`).then((response) => response.text()).then(setNoteText).catch(() => setNoteText('')) }, [readable, reference.id, editStamp])
   // Каждое открытие карточки считается — эксперимент «выжимка сразу или по кнопке» (grill-everything.md)
   // Флаг в useRef: в режиме разработки React запускает эффект дважды, без флага одно открытие считалось бы за два.
   // Открыта — говорим ленте, чтобы агент из нижней панели спрашивал про эту карточку
@@ -557,10 +557,10 @@ export function Thread({ still, turns: all = [], asking, pending, onWeb, onSaveF
   const hintButtons = <SuggestionList items={hints.map((hint) => hint.text)} label={t('Предложения агента')} disabled={disabled} onPick={(text) => hints.find((hint) => hint.text === text)?.run()} />
   if (!turns.length && !busy) return <div className="flex min-h-full flex-col justify-center gap-2 py-4 pr-3">{hintButtons}{digestError && <AgentError className="px-2 text-xs text-destructive" message={digestError} />}</div>
   return (
-    <section className="flex flex-col gap-8 py-1 pr-3" aria-label={t('Ответы агента')} aria-live="polite">
+    <section className="flex flex-col gap-3 py-1 pr-3" aria-label={t('Ответы агента')} aria-live="polite">
       {turns.map((turn, index) => (
-        <div key={turn.at} ref={index === turns.length - 1 ? last : undefined} className="group/turn flex scroll-mt-2 flex-col gap-4">
-          <span data-text className="max-w-[85%] self-end rounded-container bg-secondary px-3.5 py-2 text-body">{turn.command}</span>
+        <div key={turn.at} ref={index === turns.length - 1 ? last : undefined} className="group/turn flex scroll-mt-2 flex-col gap-2">
+          <span data-text className="max-w-[85%] self-end rounded-container bg-secondary px-3 py-1.5 text-xs">{turn.command}</span>
           {turn.attached?.length ? <span className="flex items-start gap-1 self-end caption"><Paperclip className="mt-0.5 size-3 shrink-0" />{turn.attached.join(', ')}</span> : null}
           {turn.webAsk ? (
             // Разрешение — на одну просьбу (grill-web-search.md): «Поискать» — та же просьба с поиском, «Без поиска» — по знаниям.
@@ -625,7 +625,7 @@ export function Thread({ still, turns: all = [], asking, pending, onWeb, onSaveF
           {turn.madeAction && <span className="flex items-center gap-1.5 caption"><Check className="size-3.5" />{t('Теперь это действие: {madeAction}', { madeAction: turn.madeAction })}</span>}
           {/* Значки под ответом — только при наведении на ответ (как в ChatGPT); на сенсорных экранах видны всегда */}
           {/* «Учёл память: …» под ответом убрано (владелец 2026-10-15): какие пожелания применены, видно на странице «Память»; usedMemory в данных остаётся */}
-          <span className="flex flex-wrap items-center gap-1 caption opacity-0 transition-opacity group-hover/turn:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <span className="-my-1 flex flex-wrap items-center gap-1 caption opacity-0 transition-opacity group-hover/turn:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
             <CopyButton text={turn.answer} label={t('Копировать')} />
             {onSaveNote && <SaveNoteButton onSave={() => onSaveNote(turn.at)} />}
             {turn.via === 'digest' && !busy && <Button variant="link" size="sm" className="h-auto p-0 caption" onClick={onDigest}>{t('Заново')}</Button>}
@@ -634,7 +634,7 @@ export function Thread({ still, turns: all = [], asking, pending, onWeb, onSaveF
           </>)}
         </div>
       ))}
-      {asking && pending && <span data-text className="max-w-[85%] self-end rounded-container bg-secondary px-3.5 py-2 text-body">{pending}</span>}
+      {asking && pending && <span data-text className="max-w-[85%] self-end rounded-container bg-secondary px-3 py-1.5 text-xs">{pending}</span>}
       {busy && (
         <div className="flex flex-col gap-2">
           {/* Список шагов: что агент уже сделал (✓) и что делает сейчас (кружок) — шаги копятся, пока идёт запуск */}

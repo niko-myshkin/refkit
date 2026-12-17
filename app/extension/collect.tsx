@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { t } from '@/lib/i18n'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -8,7 +7,7 @@ import { send, server } from './send'
 // Collect (grill-collect-tabs.md): все открытые вкладки → одна «сессия» (папка) в Refkit. Не закрывает сам:
 // после ответа сервера показывает итог и кнопку «Закрыть собранные» — закрывает только то, что сервер принял.
 type Clip = { url: string; title: string; author: string; description: string; cover: string; text: string }
-type Row = { id: number; title: string; url: string; host: string; pinned: boolean; ready: boolean; checked: boolean }
+export type Row = { id: number; title: string; url: string; host: string; pinned: boolean; ready: boolean; checked: boolean }
 
 // Почта, банки, поиск, внутренние адреса: текст уйдёт агенту, а пользы нет — галка снята, вкладка остаётся открытой
 const SKIP_HOST = /(^|\.)(mail\.google\.com|outlook\.(live|office)\.com|mail\.yahoo\.com|mail\.proton\.me|accounts\.google\.com|calendar\.google\.com|web\.whatsapp\.com|web\.telegram\.org|paypal\.com|claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com)$|bank|banking|sber|tinkoff|localhost|127\.0\.0\.1/
@@ -16,7 +15,7 @@ const isLogin = (url: URL) => /\/(log-?in|sign-?(in|up)|auth)(\/|$)/i.test(url.p
 const isSearch = (url: URL) => /(^|\.)(google|bing|yandex|duckduckgo)\./.test(url.hostname) && (url.searchParams.has('q') || url.searchParams.has('text'))
 const suspicious = (url: URL) => SKIP_HOST.test(url.hostname) || isSearch(url) || isLogin(url)
 
-async function loadRows(): Promise<Row[]> {
+export async function loadRows(): Promise<Row[]> {
   const tabs = await chrome.tabs.query({})
   return tabs.flatMap((tab): Row[] => {
     if (!tab.id || !/^https?:/.test(tab.url ?? '')) return []
@@ -33,8 +32,9 @@ async function readTab(id: number): Promise<Clip> {
 
 type Phase = 'pick' | 'run' | 'done'
 
-export function Collect({ onBack }: { onBack: () => void }) {
-  const [rows, setRows] = useState<Row[]>([])
+// Вкладки окно получает уже прочитанными (initial): пока список грузился, Chrome сжимал окно до пустой полоски и растягивал обратно
+export function Collect({ onBack, initial }: { onBack: () => void; initial: Row[] }) {
+  const [rows, setRows] = useState<Row[]>(initial)
   const [phase, setPhase] = useState<Phase>('pick')
   const [progress, setProgress] = useState(0)
   const [saved, setSaved] = useState<number[]>([])
@@ -46,7 +46,6 @@ export function Collect({ onBack }: { onBack: () => void }) {
   const [openUrl, setOpenUrl] = useState('')
   const [already, setAlready] = useState(0)
   useEffect(() => {
-    void loadRows().then(setRows)
     // Адрес вкладки Chrome отдаёт только с правом tabs; без него (расширение не обновили) почти все вкладки выглядят пустыми
     void chrome.tabs.query({}).then((tabs) => setHidden(tabs.some((tab) => !tab.url)))
   }, [])
@@ -57,7 +56,7 @@ export function Collect({ onBack }: { onBack: () => void }) {
     setError('')
     // Читать чужие вкладки можно только с разрешением на сайты; просим один раз, по клику, а не при установке
     const granted = await chrome.permissions.request({ origins: ['http://*/*', 'https://*/*'] }).catch(() => false)
-    if (!granted) { setError(t('Без доступа к сайтам вкладки не прочесть')); return }
+    if (!granted) { setError('Can’t read tabs without site access'); return }
     let base = ''
     let key = ''
     let sessionId = ''
@@ -70,7 +69,7 @@ export function Collect({ onBack }: { onBack: () => void }) {
       if (!made.ok) throw new Error('rejected')
       const batch = await made.json()
       sessionId = batch.id; source = batch.source; inbox = batch.inbox
-    } catch { setError(t('Refkit не запущен: собирать некуда')); return }
+    } catch { setError('Refkit isn’t running: nowhere to collect to'); return }
     setPhase('run')
     const ok: number[] = []
     let bad = 0
@@ -103,14 +102,15 @@ export function Collect({ onBack }: { onBack: () => void }) {
 
 
   return (
-    <div className="flex w-[400px] flex-col gap-3 bg-background p-4 text-foreground">
+    // Экран списка въезжает справа, как шаг вперёд (назад — стрелкой слева): без этого окно мгновенно подменялось и «прыгало»
+    <div className="flex w-[400px] flex-col gap-3 bg-background p-4 text-foreground animate-in fade-in slide-in-from-right-6 duration-240 ease-[var(--ease-spring-slow)] motion-reduce:animate-none">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" onClick={onBack} aria-label={t('Назад')} disabled={phase === 'run'}><ArrowLeft /></Button>
-        <span className="text-sm text-muted-foreground">{t('Вкладок: {n}', { n: rows.length })}</span>
+        <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back" disabled={phase === 'run'}><ArrowLeft /></Button>
+        <span className="text-sm text-muted-foreground">Tabs: {rows.length}</span>
       </div>
       {phase === 'pick' && (
         <>
-          <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto" aria-label={t('Вкладки')}>
+          <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto" aria-label="Tabs">
             {rows.map((row) => (
               <li key={row.id}>
                 <label className="flex cursor-pointer items-center gap-3 rounded-control px-2 py-1.5 text-sm hover:bg-muted/50">
@@ -120,18 +120,18 @@ export function Collect({ onBack }: { onBack: () => void }) {
               </li>
             ))}
           </ul>
-          {hidden && <p role="alert" className="text-sm text-destructive">{t('Не все вкладки видны: обнови расширение в chrome://extensions')}</p>}
+          {hidden && <p role="alert" className="text-sm text-destructive">Not all tabs are visible: update the extension in chrome://extensions</p>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <div className="flex justify-end"><Button onClick={() => void run()} disabled={!picked.length}>{t('Собрать {n}', { n: picked.length })}</Button></div>
+          <div className="flex justify-end"><Button onClick={() => void run()} disabled={!picked.length}>Collect {picked.length}</Button></div>
         </>
       )}
-      {phase === 'run' && <p role="status" className="text-sm text-muted-foreground">{t('Собрано {done} из {n}', { done: progress, n: picked.length })}</p>}
+      {phase === 'run' && <p role="status" className="text-sm text-muted-foreground">Collected {progress} of {picked.length}</p>}
       {phase === 'done' && (
         <>
-          <p role="status" className="text-sm">{t('Собрано {n}', { n: saved.length })}{already > 0 && <span className="text-muted-foreground">{openUrl ? t(', из них уже были в библиотеке {n}', { n: already }) : t(', все уже были в библиотеке: новой папки нет')}</span>}{rows.length - saved.length > 0 && <span className="text-muted-foreground">{t(', остались открытыми {n}', { n: rows.length - saved.length })}{failed ? t(' (не удалось: {n})', { n: failed }) : ''}</span>}</p>
+          <p role="status" className="text-sm">Collected {saved.length}{already > 0 && <span className="text-muted-foreground">{openUrl ? `, ${already} already in the library` : ', all already in the library: no new folder'}</span>}{rows.length - saved.length > 0 && <span className="text-muted-foreground">, left open: {rows.length - saved.length}{failed ? ` (failed: ${failed})` : ''}</span>}</p>
           <div className="flex items-center justify-between">
-            {openUrl ? <Button variant="ghost" onClick={() => void chrome.tabs.create({ url: openUrl })}>{t('Открыть в Refkit')}</Button> : <span />}
-            {closed ? <span className="text-sm text-muted-foreground">{t('Закрыто')}</span> : <Button onClick={() => void close()} disabled={!saved.length}>{t('Закрыть собранные')}</Button>}
+            {openUrl ? <Button variant="ghost" onClick={() => void chrome.tabs.create({ url: openUrl })}>Open in Refkit</Button> : <span />}
+            {closed ? <span className="text-sm text-muted-foreground">Closed</span> : <Button onClick={() => void close()} disabled={!saved.length}>Close collected</Button>}
           </div>
         </>
       )}

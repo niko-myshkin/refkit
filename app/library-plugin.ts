@@ -1,24 +1,27 @@
 import { conceptAsset, conceptWordmark, simpleBrandSymbol, symbolOnBrandGrid, routeField, routeSymbol } from './shared/brand-concepts.mjs'
 import { cleanSymbol } from './shared/symbol.mjs'
-import { execFile, execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { homedir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { Readability } from '@mozilla/readability'
 import { JSDOM } from 'jsdom'
 import type { Plugin } from 'vite'
-import { t } from './src/lib/i18n-server.ts'
-import { isolated, measureScreen, printPdf, runClaude, runCodex, screenshot, screenshotUrl, size, zoom, type Progress, type Steps, type Usage } from './agents.ts'
+import { lang, t } from './src/lib/i18n-server.ts'
+import { fullPageShot, isolated, measureScreen, printPdf, runClaude, runCodex, screenshot, screenshotUrl, size, zoom, type Progress, type Steps, type Usage } from './agents.ts'
 import { mainColors } from './colors.ts'
 import { linkKey } from './src/lib/link-key.ts'
 import { journalEntry, listEntries, seedEntries, type JournalEntry } from './shared/canvas-journal.mjs'
 import { compileScreen, lintScreen, measureIssues, parseScreen, screenContract, screenSchema, SCREEN_VERSION, designSystemOf } from './screen-renderer.ts'
 import { resultForAgent } from './shared/canvas-result.mjs'
 import { reviewFixes } from './shared/canvas-review.mjs'
+import { insideRoot, readProject, scanProject, TOTAL_LIMIT } from './shared/project-folder.mjs'
 import { tokensCss } from './shared/screen-tokens.mjs'
 import { derive, summary, type GraphItem } from './src/lib/graph-core.mjs'
 import { toGraphify, toGraphNotes } from './src/lib/graphify-export.mjs'
-import { AGENT_TYPES, actionOf, activeData, applyOps, canvasInputs, canvasNode, choiceItems, mergeWithTrash, migrateLists, migrateResults, splitItems, upstreamActions, type CanvasData, type CNode } from './shared/canvas-graph.mjs'
+import { AGENT_TYPES, actionOf, activeData, applyOps, arrowsAmong, canvasInputs, canvasNode, choiceItems, mergeWithTrash, migrateLists, migrateResults, splitItems, upstreamActions, type CanvasData, type CNode } from './shared/canvas-graph.mjs'
+import { opsDoc, opsFromModel, opsJsonSchema } from './shared/canvas-ops-spec.mjs'
 import { allTypes, collectionsOf, collectionsOfType, defaultCollections, type Collection, type TypeId } from './src/lib/collections.ts'
 
 // Библиотека рефов — папка на диске, а не память страницы: переживает перезагрузку, её читает агент.
@@ -694,6 +697,38 @@ async function tgPost(link: string) {
     items, at: time ? Date.parse(time) : undefined,
   }
 }
+// Свой канал владельца («Blind Coding»): бот в нём админ, сборщик (~/.config/claude-tg/collect.sh) пишет посты в
+// telegramFile вместе с file_id медиа. Ссылка t.me/c/<канал>/<номер> — пост ищем там, файлы качаем через Bot API (до 20 МБ).
+// Посты, собранные до 2026-10-02, без file_id — медиа не достать, только переслать в канал заново
+const ownChannel = '4302171066' // chat id -1004302171066 без префикса -100
+const tgToken = join(homedir(), '.config', 'claude-tg', 'token')
+type TgLine = { message_id: number; date?: string; text?: string; media?: string[]; forwarded_from?: string | null; media_group_id?: string | null; photo?: string | null; video?: string | null; thumb?: string | null }
+const ownChannelPost = (link: string) => new URL(link).pathname.match(new RegExp(`^/c/${ownChannel}/(\\d+)`))?.[1]
+async function tgFileUrl(fileId: string) {
+  const token = readFileSync(tgToken, 'utf8').trim()
+  const response = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`)
+  const result = await response.json() as { ok: boolean; result?: { file_path: string } }
+  if (!result.ok || !result.result) throw new Error(t('Файл больше 20 МБ — бот его не скачает'))
+  return `https://api.telegram.org/file/bot${token}/${result.result.file_path}`
+}
+async function ownTgPost(link: string) {
+  const number = Number(ownChannelPost(link))
+  const lines = existsSync(telegramFile) ? readFileSync(telegramFile, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as TgLine) : []
+  const post = lines.findLast((line) => line.message_id === number)
+  if (!post) throw new Error(t('Этого поста нет среди собранных ботом: сборщик забирает новые раз в час'))
+  // Альбом приходит отдельными сообщениями с общим media_group_id: текст — у того, где подпись, обложка — первое фото
+  const group = post.media_group_id ? lines.filter((line) => line.media_group_id === post.media_group_id).sort((a, b) => a.message_id - b.message_id) : [post]
+  const files = group.filter((line) => line.photo || line.thumb)
+  // Строки до 2026-10-02 — без поля photo: медиа в посте было, но file_id не сохранён
+  if (!files.length && group.some((line) => !('photo' in line) && line.media?.length)) throw new Error(t('Пост собран до того, как бот начал запоминать медиа, — перешлите его в канал ещё раз'))
+  const items: PostItem[] = []
+  for (const line of files) items.push({ image: await tgFileUrl((line.photo ?? line.thumb)!), video: line.video ? await tgFileUrl(line.video).catch(() => undefined) : undefined })
+  return {
+    text: group.map((line) => line.text?.trim()).find(Boolean) ?? '',
+    author: post.forwarded_from ?? '',
+    items, at: post.date ? Date.parse(post.date) : undefined,
+  }
+}
 // Пост соцсети (X, Telegram) — одна карточка, как пост целиком (владелец 2026-10-02): название — первая строка поста,
 // описание — его текст как есть; агент их не переписывает (titleEdited, descriptionFromPost), только ставит теги по всем файлам.
 // Файлов несколько (альбом) — первый на плитке, все — лентой в карточке (media). Без медиа — текстовый материал
@@ -870,7 +905,7 @@ async function ingest(id: string, link: string) {
       }))
       if (await savePost(id, { text, author: post.user ? `${post.user.name} (@${post.user.screen_name})` : '', items, at: post.created_at ? Date.parse(post.created_at) : undefined })) return
     } else if (tgHost.test(host)) {
-      if (await savePost(id, await tgPost(link))) return
+      if (await savePost(id, ownChannelPost(link) ? await ownTgPost(link) : await tgPost(link))) return
     } else {
       // Файл своей же библиотеки (картинку из карточки перетащили мышью) — копируем с диска: порт сервера мог смениться
       const own = /^(localhost|127\.0\.0\.1)$/.test(new URL(link).hostname) ? onDisk(decodeURIComponent(new URL(link).pathname)) : ''
@@ -1267,7 +1302,7 @@ function prompt(meta: Meta) {
 
 // via — откуда просьба: подсказка агента (Tab) или написана руками; test — прогон Claude, в замер не идёт. Нужно для замера идеи 8
 // attached — что владелец подкинул через «+»: карточки (названия) и файлы (имена); сами файлы не храним
-type Turn = { command: string; answer: string; at: number; usage?: Usage[]; via?: 'hint' | 'typed' | 'test' | 'digest'; attached?: string[]; question?: AgentQuestion; steps?: Steps; hints?: number; conversation?: number; webAsk?: string; cards?: string[]; found?: Found[]; remember?: string; remembered?: string; usedMemory?: string[]; makeAction?: string; makeActionName?: string; madeAction?: string; edit?: TextEdit; memoryUpdate?: string }
+type Turn = { command: string; answer: string; at: number; usage?: Usage[]; via?: 'hint' | 'typed' | 'test' | 'digest'; attached?: string[]; question?: AgentQuestion; steps?: Steps; hints?: number; conversation?: number; webAsk?: string; cards?: string[]; found?: Found[]; remember?: string; remembered?: string; usedMemory?: string[]; makeAction?: string; makeActionName?: string; madeAction?: string; edit?: TextEdit; memoryUpdate?: string; canvasProposal?: { id: string; canvas: string; ops: number; status: 'pending' | 'applied' | 'declined' } }
 type TextEdit = { target: 'note' | 'digest'; from: string; to: string; status: 'pending' | 'applied' | 'rejected' }
 // Найденное в сети: страница, подпись агента, копия картинки в папке карточки (прожарка grill-web-search.md)
 type Found = { url: string; title: string; image: string; ratio: string }
@@ -1930,12 +1965,25 @@ const ASSET_LIMIT = 12
 const CANVAS_IMAGE_LIMIT = 12
 const CANVAS_ASSET_VIEW_LIMIT = 8
 const assetName = (at: number) => `img${at + 1}`
+// Поля вокруг букв леттеринга: cropdetect по инвертированной картинке находит рамку тёмных букв
+function wordmarkCrop(source: string) {
+  const log = spawnSync('ffmpeg', ['-v', 'info', '-i', source, '-vf', 'negate,cropdetect=limit=40:round=2:reset=0:skip=0', '-f', 'null', '-'], { encoding: 'utf8' }).stderr ?? ''
+  const box = [...log.matchAll(/crop=(\d+):(\d+):(\d+):(\d+)/g)].pop()
+  if (!box) return ''
+  const [w, h, x, y] = box.slice(1).map(Number)
+  const pad = Math.round(h * 0.06)
+  const left = Math.max(0, x - pad), top = Math.max(0, y - pad)
+  return `crop='min(${w + pad * 2}\\,iw-${left})':'min(${h + pad * 2}\\,ih-${top})':${left}:${top},`
+}
 function assetsForScreen(metas: Meta[]) {
   return metas.map((meta, at) => {
     const source = join(libraryDir, String(meta.image).replace(/^\/library\//, ''))
-    const transparent = Boolean((meta as Meta & { preserveAlpha?: boolean }).preserveAlpha)
+    const wordmark = Boolean((meta as Meta & { wordmark?: boolean }).wordmark)
+    const transparent = wordmark || Boolean((meta as Meta & { preserveAlpha?: boolean }).preserveAlpha)
     const out = join(isolated('asset'), transparent ? 'a.png' : 'a.jpg')
-    execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', source, '-vf', transparent ? "scale='min(1200,iw)':-2,format=rgba" : "scale='min(1200,iw)':-2", '-frames:v', '1', ...(transparent ? [] : ['-q:v', '4']), out])
+    // Леттеринг приходит тёмным на белом: обрезаем поля по буквам и делаем фон прозрачным (яркость → прозрачность), страница перекрашивает буквы сама
+    const filter = wordmark ? `${wordmarkCrop(source)}scale='min(1200,iw)':-2,format=rgba,geq=r=0:g=0:b=0:a='255-(r(X,Y)+g(X,Y)+b(X,Y))/3'` : transparent ? "scale='min(1200,iw)':-2,format=rgba" : "scale='min(1200,iw)':-2"
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', source, '-vf', filter, '-frames:v', '1', ...(transparent ? [] : ['-q:v', '4']), out])
     return { name: assetName(at), dataUrl: `data:image/${transparent ? 'png' : 'jpeg'};base64,${readFileSync(out).toString('base64')}` }
   })
 }
@@ -1944,11 +1992,40 @@ const materialCategory = (meta: Meta) => meta.kind === 'note' ? 'note' : meta.ki
 function groupMembers(node: CNode, filtered = true): Meta[] {
   const kind = node.data?.groupKind, key = String(node.data?.key ?? '')
   const only = filtered ? String(node.data?.filter ?? 'all') : 'all'
-  return list().filter((meta) => meta.kind !== 'canvas' && (kind === 'folder' ? meta.folder === key : (meta.boards as string[] | undefined)?.includes(key)) && (only === 'all' || materialCategory(meta) === only))
+  const items = list()
+  const visible = (meta: Meta) => meta.kind !== 'canvas' && (only === 'all' || materialCategory(meta) === only)
+  const members = items.filter((meta) => visible(meta) && (kind === 'folder' ? meta.folder === key : (meta.boards as string[] | undefined)?.includes(key)))
+  if (members.length || kind !== 'board' || key !== shelfName) return members
+  // В старых библиотеках состав полки остался в boards.json/order, а meta.boards ещё не проставлен.
+  // Читаем эти четыре пина для цепочки без изменения личных карточек.
+  const order = rawBoards().find((board) => board.name === key && board.shelf)?.order ?? []
+  const byId = new Map(items.filter(visible).map((meta) => [String(meta.id), meta]))
+  return order.flatMap((id) => { const meta = byId.get(id); return meta ? [meta] : [] })
 }
 // Модель ноды: своя из data.model (если такая есть и включена), иначе общая из настроек «Просьбы агенту»
 const nodeModelKey = (node: CNode) => { const own = String(node.data?.model ?? ''); return own && modelOptions.some((item) => item.key === own && !item.off) ? own : readSettings().models.ask }
 // Имя продукта для образцов направлений: поле «Name:» в документе Brief на входе ноды-источника (или отдельная подпись «Name» в старых досках); иначе не показываем
+// Выбранный леттеринг выше по цепочке: ближайшая нода логотипа (brandVisual: wordmark), вариант по её выбору
+function chosenWordmarkUpstream(data: CanvasData, node: CNode): string {
+  const seen = new Set<string>()
+  let level = [node]
+  while (level.length) {
+    const next: CNode[] = []
+    for (const current of level) for (const input of canvasInputs(data, String(current.id))) {
+      const key = String(input.id)
+      if (seen.has(key)) continue
+      seen.add(key)
+      const shown = activeData(input)
+      if (input.data?.brandVisual === 'wordmark' && shown.result) {
+        const url = conceptWordmark(splitItems(String(shown.result))[Number(shown.choice ?? input.data.choice ?? 0)] ?? '')
+        if (url) return url
+      }
+      next.push(input)
+    }
+    level = next
+  }
+  return ''
+}
 function productNameOf(data: CanvasData, sourceId: string): string | undefined {
   const inputs = canvasInputs(data, sourceId)
   // Документ Brief: текстовая заметка или результат агентной ноды «Brief» (в конвейере гипотез его пишет агент по идее и рынку)
@@ -1961,7 +2038,29 @@ function productNameOf(data: CanvasData, sourceId: string): string | undefined {
   if (fromNamed) return fromNamed.slice(0, 40)
   return named ? String(named.data?.text ?? '').trim().split('\n')[0].slice(0, 40) || undefined : undefined
 }
+// Папка проекта: текст читается при каждом сборе запроса, но не чаще раза в 3 секунды на один набор настроек (доска отдаётся клиенту часто, файлов десятки)
+const projectCache = new Map<string, { at: number; result: ReturnType<typeof readProject> }>()
+function projectRead(data: Record<string, unknown> | undefined) {
+  const path = String(data?.path ?? '')
+  const exclude = Array.isArray(data?.exclude) ? (data!.exclude as unknown[]).map(String) : []
+  const off = Array.isArray(data?.off) ? (data!.off as unknown[]).map(String) : []
+  const key = JSON.stringify([path, exclude, off])
+  const hit = projectCache.get(key)
+  if (hit && Date.now() - hit.at < 3000) return hit.result
+  const result = readProject(path, { exclude, off })
+  projectCache.set(key, { at: Date.now(), result })
+  if (projectCache.size > 20) projectCache.delete(projectCache.keys().next().value as string)
+  return result
+}
+const projectProblem = (error: { code: string; total?: number; top?: Array<{ dir: string; size: number }> } | undefined) => {
+  if (!error) return ''
+  if (error.code === 'too-large') return t('Папка проекта слишком большая: {n} КБ, потолок {max} КБ. Исключи тяжёлые папки или выключи файлы. Тяжелее всего: {top}.', { n: Math.round((error.total ?? 0) / 1024), max: Math.round(TOTAL_LIMIT / 1024), top: (error.top ?? []).map((item) => `${item.dir} ${Math.round(item.size / 1024)} KB`).join(', ') })
+  if (error.code === 'missing') return t('Папка проекта не найдена на диске')
+  if (error.code === 'not-a-folder') return t('Путь указывает не на папку')
+  return t('Укажи абсолютный путь к папке проекта')
+}
 function canvasPackage(data: CanvasData, node: CNode) {
+
   const blocks: string[] = []
   const cards: Meta[] = []
   // Что лежит в контексте ноды — для показа в ней миниатюрами: материалы с картинкой, подписи, результаты других нод
@@ -1972,13 +2071,21 @@ function canvasPackage(data: CanvasData, node: CNode) {
   // Картинки из нод «Картинка» на входе: приложены к запросу как есть
   const generated: string[] = []
   let needsChoice = ''
-  for (const input of canvasInputs(data, String(node.id))) {
+  const inputs = canvasInputs(data, String(node.id))
+  let projectError = ''
+  for (const input of inputs) {
     if (input.type === 'card') {
       const ref = String(input.data?.ref ?? '')
       if (ref && existsSync(metaPath(ref))) { const meta = readMeta(ref); cards.push(meta); blocks.push(materialBlockOf(meta, cards.length - 1, true)); context.push({ kind: 'card', id: meta.id, image: String(meta.image ?? '') || undefined, label: String(meta.title ?? '') }) }
     } else if (input.type === 'text') {
       const text = String(input.data?.text ?? '').trim()
       if (text) { blocks.push(`Подпись владельца на холсте${input.data?.title ? ` («${input.data.title}»)` : ''}: ${text}`); context.push({ kind: 'text', label: text.slice(0, 60) }) }
+    } else if (input.type === 'group' && input.data?.groupKind === 'disk') {
+      // Группа-папка на диске: файлы читаются с диска сейчас, в доске их текста нет; ошибка (нет папки, потолок) не роняет сборку, а останавливает запуск
+      const read = projectRead(input.data)
+      const files = read.files.filter((file) => !file.off).length
+      if (read.error) { projectError ||= projectProblem(read.error); blocks.push(`Папка на диске «${input.data?.name ?? 'без названия'}»: ${projectProblem(read.error)}`) }
+      else if (read.text) { blocks.push(`Файлы из папки на диске «${input.data?.name ?? read.root}» (${files}), каждый начинается строкой «=== FILE: путь ===»:\n${read.text}`); context.push({ kind: 'text', label: `${input.data?.name ?? t('Папка проекта')} · ${files}` }) }
     } else if (input.type === 'group' && input.data?.asAssets && node.type === 'screen') {
       // Папка помечена «картинки для страницы»: не референс, а набор ассетов — экран получает их готовыми src.
       // Агенту та же папка — обычная подборка с картинками: снимки продукта видят и паспорт, и текст страницы (2026-10-30)
@@ -2012,8 +2119,9 @@ function canvasPackage(data: CanvasData, node: CNode) {
       const choice = input.data?.choice
       if (typeof choice === 'number' && items[choice]) { blocks.push(`Выбранный вариант (остальные отброшены):\n${items[choice]}`); context.push({ kind: 'result', label: String(input.data?.title ?? 'выбор') }) }
       else needsChoice = String(input.data?.title ?? 'Выбор')
-    } else if (input.data?.pick && splitItems(String(input.data.result ?? '')).length >= 2) {
-      const items = splitItems(String(input.data.result))
+    } else if (input.data?.pick && splitItems(String(activeData(input).result ?? '')).length >= 2) {
+      // Показанная версия (стрелки) и есть текущая: варианты берутся из неё
+      const items = splitItems(String(activeData(input).result))
       // autoPick (режим «одна кнопка»): пока владелец не выбрал сам, идёт первый вариант — агент ставит рекомендуемый первым
       const choice = typeof input.data.choice === 'number' ? input.data.choice : input.data.autoPick ? 0 : undefined
       if (typeof choice === 'number' && items[choice]) {
@@ -2045,6 +2153,30 @@ function canvasPackage(data: CanvasData, node: CNode) {
       context.push({ kind: 'result', label: String(input.data?.title ?? 'результат') })
     }
   }
+  // Стрелки владельца между входами (grill-canvas-arrows.md): смысл «из этого в это» — переход, порядок, «бери отсюда»
+  const nameOf = (item?: CNode) => !item ? '' : item.type === 'card' ? String((existsSync(metaPath(String(item.data?.ref ?? ''))) && readMeta(String(item.data?.ref)).title) || 'материал')
+    : item.type === 'text' ? String(item.data?.title || String(item.data?.text ?? '').slice(0, 60)) : String(item.data?.title ?? item.data?.label ?? item.data?.name ?? item.type)
+  const arrows = arrowsAmong(data, inputs).map(({ from, to }) => `- ${nameOf(from)} → ${nameOf(to)}`)
+  if (arrows.length) blocks.push(`Стрелки владельца между материалами на входе («из этого в это»: переход, порядок, «бери отсюда»):\n${arrows.join('\n')}`)
+  // Лендинг в выбранном бренде: леттеринг, выбранный в ноде логотипа выше по цепочке, приходит ассетом для Header и Footer (владелец 2026-12-02)
+  if (node.type === 'screen' && designSystemOf(node.data?.designSystem) === 'landing') {
+    const image = chosenWordmarkUpstream(data, node)
+    const file = image ? onDisk(image) : ''
+    if (file && existsSync(file)) {
+      const name = assetName(assets.length)
+      assets.push({ id: `${String(node.id)}-wordmark`, title: 'Brand wordmark', image, wordmark: true } as unknown as Meta)
+      blocks.push(`Ассет страницы — выбранный леттеринг бренда доступен как assets.${name} (import assets from '@/assets'). Передай его в logo у Header и Footer (name оставь как есть). Больше нигде его не ставь и не рисуй имя продукта своим шрифтом рядом.`)
+      context.push({ kind: 'result', label: 'Brand wordmark · ассет' })
+    }
+  }
+  if (node.type === 'screen' && designSystemOf(node.data?.designSystem) === 'brandbook' && node.data?.brandMark) {
+    const image = String(node.data.brandMark)
+    const file = onDisk(image)
+    if (!file || !existsSync(file)) throw new Error('Brand mark asset is missing')
+    const name = assetName(assets.length)
+    assets.push({ id: `${String(node.id)}-mark`, title: 'Brand mark', image, preserveAlpha: true } as unknown as Meta)
+    blocks.push(`Ассет страницы — утверждённая отдельная буква/знак доступна как assets.${name}. Передай её в mark у BookCover, Logo, Construction, LogoMisuse и Applications; не вырезай знак из вордмарка.`)
+  }
   const instr = String(node.data?.instr ?? '').trim()
   const modelKey = nodeModelKey(node)
   // Умение из «Действий» (идея 72): его «как делать» подкладывается к инструкции; поправил умение — ноды с ним устаревают
@@ -2052,7 +2184,7 @@ function canvasPackage(data: CanvasData, node: CNode) {
   const how = skill?.how?.trim() ?? ''
   // Порядок входов задаёт расположение на доске, но сдвинуть ноду (или выровнять цепочку) — не повод считать результат устаревшим: в хеше порядок не учитывается
   const hash = createHash('sha1').update(JSON.stringify([node.type, instr, how, modelKey, [...blocks].sort(), ...(node.type === 'screen' ? [SCREEN_VERSION, designSystemOf(node.data?.designSystem)] : [])])).digest('hex').slice(0, 16)
-  return { blocks, cards, assets, screens, context, images: [...sourceImages(cards, CANVAS_IMAGE_LIMIT, true), ...sourceImages(assets, CANVAS_ASSET_VIEW_LIMIT), ...generated.slice(0, 4)], instr, how, skill: skill?.name, hash, needsChoice }
+  return { blocks, cards, assets, screens, context, images: [...sourceImages(cards, CANVAS_IMAGE_LIMIT, true), ...sourceImages(assets, CANVAS_ASSET_VIEW_LIMIT), ...generated.slice(0, 4)], instr, how, skill: skill?.name, hash, needsChoice, projectError }
 }
 // Прикидка цены до запуска: вход — постоянная часть запроса плюс материалы; экран ещё и пишет страницу
 function canvasEstimate(node: CNode, pack: ReturnType<typeof canvasPackage>) {
@@ -2160,6 +2292,7 @@ function canvasPrompt(node: CNode, pack: ReturnType<typeof canvasPackage>, canva
     memoryBlock(),
     canvasMemoryBlock(canvasId),
     'Не печатай номера пунктов памяти и служебные строки «memory: …».',
+    screen && lang === 'en' ? 'Write all generated screen copy in English. Keep product names, quoted source material and supplied asset names unchanged.' : '',
     screen ? 'Не используй значок-искру (✦ и похожие) нигде на экране.' : '',
     '',
     '---',
@@ -2318,6 +2451,7 @@ async function runCanvasNode(canvasId: string, nodeId: string, edit = false, red
     before = node.data ?? {}
     const pack = canvasPackage(data, node)
     if (needsChoiceOf(pack)) throw new Error(t('Выбери вариант в ноде «{needsChoice}», дальше пойдёт только он', { needsChoice: pack.needsChoice }))
+    if (pack.projectError) throw new Error(pack.projectError)
     if ((node.data?.brandConcepts || node.data?.brandVisual) && !pack.images.length) throw new Error('Add reference images before generating brand concepts')
     if (!pack.blocks.length) throw new Error(t('Подключи к ноде карточки, подписи или другие ноды слева'))
     patchCanvasNode(canvasId, nodeId, { status: 'running', error: undefined, runStartedAt: Date.now() })
@@ -2368,29 +2502,21 @@ async function runCanvasNode(canvasId: string, nodeId: string, edit = false, red
         out = routes.map((route) => `${route.split('\n').filter((line) => !line.includes('<svg')).join('\n').trim()}\nSymbol: ${cleanSymbol(routeSymbol(route))}`).join('\n\n')
       } else {
         const concepts = []
-        let baseline = redoItem !== undefined && redoItem > 0 ? conceptWordmark(kept[0]) : conceptAsset(`Wordmark: ${String(node.data.brandSeed ?? '')}`, 'Wordmark')
-        if (baseline && !existsSync(onDisk(baseline))) throw new Error('Original wordmark file is missing')
+        const name = pack.blocks.join('\n').match(/\bName:\s*([^\n]+)/i)?.[1]?.trim().toUpperCase() || String(node.data.productName || '').trim().toUpperCase()
+        if (!name) throw new Error('Add a Name to the Brief before generating lettering')
+        const brief = pack.blocks.find((block) => /\bName:\s*/i.test(block))?.slice(0, 2000) ?? ''
         for (let index = 0; index < routes.length; index++) {
           if (controller.signal.aborted) throw new Error(t('Запуск остановлен'))
           const target = redoItem ?? index
           const route = routes[index].replace(/^Wordmark:.*$/gmi, '')
-          let imageFile = baseline
-          if (target === 0 && !imageFile) {
-            imageFile = await generateImage(canvasId, `${nodeId}-original`, { ...pack, instr: 'Draw the exact product name from the Brief as one finished custom wordmark. Study the attached lettering references for expressive shape language, unusual curves, deliberate cuts and tight optical spacing. Pure black lettering on white, one line, generous margin. No symbol, frame, mockup or extra text. Spell the name exactly.' }, usage, controller.signal)
-          } else if (target > 0) {
-            if (!baseline) throw new Error('Generate the original wordmark first')
-            const direction = target === 1
-              ? 'SOFT SCULPTURAL: redraw every letter with broad rounded curves, open counters and a flowing connected rhythm. The whole word must have a clearly new silhouette.'
-              : 'SHARP COMPACT: redraw every letter with angular cuts, narrow proportions, sharp terminals and a tight geometric rhythm. The whole word must have a clearly new silhouette.'
-            const prompt = `Use image_gen to DRAW a new custom wordmark for the exact product name in this context:\n${pack.blocks.join('\n').slice(0, 3000)}\nThe attached original is a quality and character reference, not a tracing template. ${direction} Keep only the original's boldness and crafted detail. Pure black on white, one line, no symbol, border, mockup or extra text. Spell the name exactly. Return only the absolute path to the generated PNG.`
-            imageFile = await generateImage(canvasId, `${nodeId}-direction-${target}`, pack, usage, controller.signal, undefined, { prompt, images: [onDisk(baseline), ...pack.images] })
-            const previous = [baseline, ...concepts.map((item) => conceptWordmark(item))].filter(Boolean)
-            if (previous.some((file) => wordmarkDistance(file, imageFile) < 0.07)) {
-              imageFile = await generateImage(canvasId, `${nodeId}-direction-${target}-retry`, pack, usage, controller.signal, undefined, { prompt: `${prompt} The previous attempt looked almost identical to another option. Change the entire letter construction and outer silhouette visibly; a viewer must tell the options apart at thumbnail size.`, images: [onDisk(baseline), ...pack.images] })
-              if (previous.some((file) => wordmarkDistance(file, imageFile) < 0.07)) throw new Error('Lettering options are too similar; rerun this node for distinct directions')
-            }
+          const prompt = `Use image_gen to DRAW one finished custom wordmark from scratch. Text: exactly "${name}", all uppercase, one line. Check each letter and the complete word for correct spelling and clear reading.\nBrief:\n${brief}\nVisual idea chosen from the reference images:\n${routeField(route, 'Lettering')}\nStudy the attached references for expressive shape language, unusual curves, deliberate cuts, coherent letter construction and tight optical spacing. Adapt their design moves, not their words or logos. Draw the entire word as one composition with a strong, original silhouette. Avoid a stock font look. Pure black lettering on white with generous even margins. No existing Refkit logo, symbol, frame, border, mockup or extra text. Return only the absolute path to the generated PNG.`
+          const images = pack.images
+          let imageFile = await generateImage(canvasId, `${nodeId}-direction-${target}`, pack, usage, controller.signal, undefined, { prompt, images })
+          const previous = concepts.map((item) => conceptWordmark(item)).filter(Boolean)
+          if (previous.some((file) => wordmarkDistance(file, imageFile) < 0.07)) {
+            imageFile = await generateImage(canvasId, `${nodeId}-direction-${target}-retry`, pack, usage, controller.signal, undefined, { prompt: `${prompt} The previous attempt looked almost identical to another option. Change the entire letter construction and outer silhouette visibly; a viewer must tell the options apart at thumbnail size.`, images })
+            if (previous.some((file) => wordmarkDistance(file, imageFile) < 0.07)) throw new Error('Lettering options are too similar; rerun this node for distinct directions')
           }
-          if (target === 0) baseline = imageFile
           concepts.push(`${route.trim()}\nWordmark: ${imageFile}`)
         }
         out = concepts.join('\n\n')
@@ -2415,6 +2541,19 @@ async function runCanvasNode(canvasId: string, nodeId: string, edit = false, red
     }
     // Блок памяти просит отмечать номера применённых пунктов в схеме ответа; у ноды схемы нет — модель печатает «memory: [1, 3]» строкой, срезаем
     let screenSource = node.type === 'screen' ? parseScreen(out, designSystemOf(node.data?.designSystem)) : undefined
+    // У брендбука Pins — часть результата. Пустой Moodboard при наличии референсов не сохраняем молча.
+    if (screenSource && screenSource.designSystem === 'brandbook') {
+      const references = pack.assets.map((asset, at) => ({ asset, name: assetName(at) })).filter(({ asset }) => asset.title !== 'Wordmark' && asset.title !== 'Brand mark')
+      const moodboard = (code: string) => code.match(/<Moodboard\b[\s\S]*?\/>/)?.[0] ?? ''
+      const hasReference = (code: string) => references.some(({ name }) => moodboard(code).includes(`assets.${name}`))
+      if (references.length && !hasReference(screenSource.code)) {
+        const names = references.slice(0, 4).map(({ asset, name }) => `assets.${name}: ${asset.title}`).join('\n')
+        const correction = `${prompt}\n\nИсправь предыдущий код: Moodboard пустой, хотя Pins подключены. Заполни items минимум одним и максимум четырьмя референсами из списка ниже. Для каждого src={assets.imgN}, caption — название источника и конкретный приём. Не используй Wordmark как референс. Остальные секции, цвета и тексты сохрани. Верни исправленный JSON целиком.\n${names}\n\nПредыдущий код:\n${screenSource.code}`
+        const fixed = parseScreen(await runModel({ kind: 'canvas', prompt: correction, images: [...pack.images, ...screenShots(pack)], cwd: isolated('canvas'), signal: controller.signal, track: usage, modelKey: nodeModelKey(node), schema: screenSchema }, 'ask'), designSystemOf(node.data?.designSystem))
+        if (!hasReference(fixed.code)) throw new Error('Brand book Moodboard is empty despite connected Pins; rerun the node')
+        screenSource = fixed
+      }
+    }
     // Тема из ноды «Токены» во входе: кладётся поверх темы проекта, компоненты экрана берут цвета и шрифт сами
     if (screenSource && (screenSource.designSystem === 'fluid' || screenSource.designSystem === 'shadcn')) screenSource.tokens = tokensCss(pack.blocks.join('\n')) || undefined
     // Макет приложения и экран на Fluid: проверка кода (повторы, цвета вручную, нечётные пиксели) и отрисованного экрана (вылезает за край, пустоты внутри блоков).
@@ -2534,7 +2673,7 @@ async function runCanvasPlan(canvasId: string, mode: 'all' | 'downstream' | 'aft
     ids = all
     if (mode === 'downstream' || mode === 'after') {
       const seen = new Set<string>([startId]), queue = [startId]
-      while (queue.length) { const current = queue.shift()!; for (const edge of data.edges as Array<{ source?: string; target?: string }>) if (edge.source === current && edge.target && !seen.has(edge.target)) { seen.add(edge.target); queue.push(edge.target) } }
+      while (queue.length) { const current = queue.shift()!; for (const edge of data.edges as Array<{ source?: string; target?: string; type?: string }>) if (edge.type !== 'arrow' && edge.source === current && edge.target && !seen.has(edge.target)) { seen.add(edge.target); queue.push(edge.target) } }
       // after — всё ниже ноды, без неё самой (владелец подтвердил «продолжить» после остановки на вердикте)
       ids = all.filter((id) => seen.has(id) && !(mode === 'after' && id === startId))
     }
@@ -2902,6 +3041,71 @@ function agentImages(command: string, focus: string[]) {
     .slice(0, 6)
   return { paths: picked.map((meta) => join(libraryDir, String(meta.image).replace(/^\/library\//, ''))), titles: picked.map((meta) => `«${meta.title}» (${meta.id})`) }
 }
+// ── Агент на странице холста ─────────────────────────────────────────────────────────────────────────────
+// Видит доску, на которой стоит владелец, и отвечает правками в формате MCP (refkit_propose_canvas, описание — shared/canvas-ops-spec.mjs).
+// Правки не применяются: ложатся в proposals холста тем же путём, что предложения из MCP (via: 'panel' — решение принимается в панели).
+// Запускать ноды агент не может: «Запустить всё» остаётся за владельцем
+const canvasAgentSchema = {
+  type: 'object', additionalProperties: false, required: ['answer', 'why', 'ops'],
+  properties: { answer: { type: 'string' }, why: { type: 'string' }, ops: opsJsonSchema },
+}
+function canvasStateText(canvasId: string) {
+  const data = readCanvas(canvasId)
+  const clip = (value: unknown, n: number) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+  const nodes = (data.nodes as CNode[]).map((node) => {
+    const d = (node.data ?? {}) as Record<string, unknown>
+    const ref = node.type === 'card' && typeof d.ref === 'string' && existsSync(metaPath(d.ref)) ? `«${clip(readMeta(d.ref).title, 60)}» (${d.ref})` : ''
+    const detail = [ref, d.title && `title: ${clip(d.title, 60)}`, d.name && `name: ${clip(d.name, 60)}`, d.groupKind && `groupKind: ${d.groupKind}`, d.instr && `instr: ${clip(d.instr, 240)}`, d.text && `text: ${clip(d.text, 200)}`, d.status && `status: ${d.status}`, d.result && 'has result'].filter(Boolean).join(' · ')
+    const at = node.position as { x?: number; y?: number } | undefined
+    return `${node.id} | ${node.type} | (${Math.round(at?.x ?? 0)}, ${Math.round(at?.y ?? 0)}) | ${detail}`
+  })
+  return [`Nodes (${nodes.length}): id | type | position | content`, nodes.join('\n') || 'none — the canvas is empty', '', `Links (${data.edges.length}): source → target`, data.edges.map((edge) => `${edge.source} → ${edge.target}${edge.type === 'arrow' ? ' (arrow)' : ''}`).join('\n') || 'none'].join('\n')
+}
+function canvasAgentPrompt(state: AgentState, command: string, canvasId: string) {
+  const turns = state.thread.filter((turn) => (turn.conversation ?? 0) === state.conversation && !turn.webAsk)
+  const cards = list().filter((item) => item.kind !== 'canvas').slice(0, 40)
+  return [
+    'Ты — агент холста Refkit. Владелец стоит на холсте: ты видишь его доску. Цепочку из нод ты предлагаешь, а не строишь: правки возвращаешь списком ops, владелец принимает или отклоняет их в панели.',
+    'Запускать ноды ты не можешь: когда цепочка принята, владелец сам нажимает «Запустить всё». Не обещай результата нод — только то, что поставишь на холст.',
+    'Просьба не про правки холста (вопрос, обсуждение) — отвечай без ops, ops пустой список.',
+    `Формат правок (тот же, что у внешних агентов по MCP):\n${opsDoc()}`,
+    'Поля ops: op — операция; id — у add_node задай всегда (короткий, латиницей, например n-brief) и используй его в connect; type — только у add_node; x, y, width, height — числа или null; data — JSON-строка с полями ноды ("{}" или пусто, если не нужны); source, target — только у connect/disconnect; неиспользуемые строки пустые. Ноды раскладывай слева направо на одной линии: шаг по x около 480, y одинаковый; у text задай width 320 и height 120; не накладывай на существующие. Ноду card ставь только с data.ref — id из списка материалов ниже; нет подходящего материала — вместо неё text с пометкой, что туда положить. У нод-действий (agent, screen, image) в data.title — короткое название, в data.instr — конкретная инструкция, что нода делает с входами.',
+    'answer — ' + ansLang + ', коротко (2–4 строки): что предлагаешь и зачем, без перечисления каждой ноды подробно. why — одно-два предложения, то же в сжатом виде для журнала решений.',
+    memoryLines(), styleLine(),
+    '',
+    `Доска (id ${canvasId}):\n${canvasStateText(canvasId)}`,
+    cards.length ? `\nМатериалы библиотеки (для нод card: data.ref = id):\n${cards.map((item) => `${item.id} | ${clip(String(item.title ?? ''), 60)}`).join('\n')}` : '',
+    turns.length ? `\nЭтот разговор:\n${turns.map((turn) => `> ${turn.command}\n${turn.answer}`).join('\n\n')}` : '',
+    `\nПросьба: ${command}`,
+  ].join('\n')
+}
+const clip = (value: string, n: number) => value.replace(/\s+/g, ' ').trim().slice(0, n)
+async function canvasAgentAsk(command: string, canvasId: string) {
+  const { signal, onProgress } = startRun('agent')
+  try {
+    const usage: Usage[] = []
+    const steps: Steps = { thought: 0, looked: 0 }
+    const result = JSON.parse(await runModel({ kind: 'library-agent', schema: canvasAgentSchema, prompt: canvasAgentPrompt(readAgent(), command, canvasId), images: [], cwd: isolated('agent'), web: false, track: usage, signal, onProgress, steps }, 'ask')) as { answer: string; why: string; ops: unknown[] }
+    const at = Date.now()
+    let answer = result.answer.trim()
+    let proposalRef: Turn['canvasProposal']
+    const ops = opsFromModel(result.ops).map((op, index) => op.op === 'add_node' && !op.id ? { ...op, id: `ag-${String(op.type ?? 'node')}-${at.toString(36)}${index}` } : op)
+    if (ops.length && existsSync(canvasFile(canvasId))) {
+      const data = readCanvas(canvasId)
+      const check = applyOps({ nodes: data.nodes, edges: data.edges } as CanvasData, ops as never)
+      if (check.error) answer = `${answer}\n\n${t('Не получилось предложить: {error}', { error: check.error })}`
+      else {
+        const id = `p-${at.toString(36)}`
+        writeCanvas(canvasId, { ...data, proposals: [...(data.proposals ?? []), { id, by: 'panel', via: 'panel', turn: at, at, note: result.why.trim() || answer.slice(0, 160), ops } as never] })
+        proposalRef = { id, canvas: canvasId, ops: ops.length, status: 'pending' }
+      }
+    }
+    const state = readAgent()
+    writeAgent({ ...state, thread: [...state.thread, { command, answer, at, usage, steps: steps.thought >= 1 ? { thought: Math.round(steps.thought), looked: 0 } : undefined, conversation: state.conversation, canvasProposal: proposalRef }], suggestions: [], asking: false, askError: undefined })
+  } catch (error) {
+    writeAgent({ ...readAgent(), asking: false, askError: signal.aborted ? undefined : (error as Error).message })
+  } finally { endRun('agent') }
+}
 async function agentAsk(command: string, web: Web = 'ask', focus: string[] = []) {
   const { signal, onProgress } = startRun('agent')
   const seen = agentImages(command, focus)
@@ -3020,6 +3224,61 @@ async function runSynthesis(noteId: string) {
 // Очередь: строка JSON на элемент — { url?, text?, via, at }. Сборщики дописывают её, даже когда Refkit выключен;
 // сервер забирает файл целиком (переименованием — чтобы не потерять строки, дописанные во время разбора).
 const queueFile = join(libraryDir, '.queue.jsonl')
+const enqueue = (item: Record<string, unknown>) => appendFileSync(queueFile, JSON.stringify({ ...item, at: new Date().toISOString() }) + '\n')
+
+// Источники без Claude и токенов: новые посты Telegram-канала (их складывает сборщик ~/.config/claude-tg) и закладки
+// папки «Claude» в Chrome. Границы — в library/.sources.json; стартовые берём из инбокса, чтобы не тащить уже разобранное.
+const telegramFile = join(homedir(), 'Claude', 'Inbox', 'telegram', 'blind-coding.jsonl')
+const bookmarksFile = join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome', 'Default', 'Bookmarks')
+const sourcesFile = join(libraryDir, '.sources.json')
+type Bookmark = { type: string; name?: string; url?: string; children?: Bookmark[] }
+function bookmarkUrls() {
+  if (!existsSync(bookmarksFile)) return []
+  const bar = (JSON.parse(readFileSync(bookmarksFile, 'utf8')) as { roots: { bookmark_bar: Bookmark } }).roots.bookmark_bar
+  const folder = bar.children?.find((item) => item.type === 'folder' && item.name === 'Claude')
+  const walk = (node: Bookmark): string[] => node.type === 'url' && node.url ? [node.url] : (node.children ?? []).flatMap(walk)
+  return folder ? walk(folder) : []
+}
+function pullSources() {
+  let state: { telegramUntil: number; bookmarks: string[] }
+  if (existsSync(sourcesFile)) state = JSON.parse(readFileSync(sourcesFile, 'utf8'))
+  else {
+    const inbox = join(homedir(), 'Claude', 'Inbox')
+    const queued = join(inbox, 'telegram', '.queued-until')
+    const done = existsSync(join(inbox, 'inbox.md')) ? readFileSync(join(inbox, 'inbox.md'), 'utf8') : ''
+    state = { telegramUntil: existsSync(queued) ? Number(readFileSync(queued, 'utf8').trim()) : 0, bookmarks: bookmarkUrls().filter((url) => done.includes(url)) }
+  }
+  if (existsSync(telegramFile)) {
+    const albums = new Set<string>()
+    for (const line of readFileSync(telegramFile, 'utf8').split('\n').filter(Boolean)) {
+      const post = JSON.parse(line) as { update_id: number; message_id: number; text?: string; links?: Array<string | { url: string }>; media_group_id?: string | null; photo?: string | null; thumb?: string | null }
+      if (post.update_id <= state.telegramUntil) continue
+      // С фото или видео — одна карточка-реф по ссылке на пост; ingest найдёт его в этом же файле и скачает медиа.
+      // Альбом — одной карточкой: остальные его сообщения пропускаем
+      if (post.photo || post.thumb) {
+        if (!post.media_group_id || !albums.has(post.media_group_id)) enqueue({ url: `https://t.me/c/${ownChannel}/${post.message_id}`, via: 'telegram' })
+        if (post.media_group_id) albums.add(post.media_group_id)
+        state.telegramUntil = post.update_id
+        continue
+      }
+      const text = post.text?.trim() ?? ''
+      // Ссылки на Telegram (приглашения, посты каналов, подписи авторов) — не материал, мимо
+      const links = (post.links ?? []).map((link) => typeof link === 'string' ? link : link.url).filter((url) => /^https?:\/\//.test(url) && !/^https?:\/\/(t\.me|telegram\.me)\//.test(url))
+      // Пост со своим текстом — один материал: заметка с полным текстом, внешние ссылки дописаны в конец (владелец
+      // 2026-09-30: раньше каждая ссылка становилась отдельной статьёй, а текст поста терялся). Короткая подпись к
+      // ссылке — как раньше: статья по ссылке, подпись с ней
+      const own = text.replace(/https?:\/\/\S+/g, '').trim()
+      if (/^тест\b/i.test(text)) { /* служебные «тест» — мимо, как в inbox-triage */ }
+      else if (own.length >= 280 || (!links.length && own)) {
+        const extra = links.filter((url) => !text.includes(url))
+        enqueue({ text: extra.length ? `${text}\n\nСсылки:\n${extra.join('\n')}` : text, via: 'telegram' })
+      } else links.forEach((url) => enqueue({ url, text, via: 'telegram' }))
+      state.telegramUntil = post.update_id
+    }
+  }
+  for (const url of bookmarkUrls()) if (!state.bookmarks.includes(url)) { enqueue({ url, via: 'chrome' }); state.bookmarks.push(url) }
+  writeFileSync(sourcesFile, JSON.stringify(state, null, 2) + '\n')
+}
 
 // Главные цвета (№18): считает код, без модели — это хранение, не работа агента. Нет цветов и картинка на диске — досчитываем
 function paintColors(id?: string) {
@@ -3029,6 +3288,8 @@ function paintColors(id?: string) {
   }
 }
 function drainQueue() {
+  // Telegram и закладки — только в личную библиотеку (grill-libraries.md): заглянул в демо — пересылки туда не утекли
+  if (process.env.REFKIT_NO_HOME_SOURCES !== '1') try { pullSources() } catch (error) { console.error('[refkit] источники не прочитаны:', (error as Error).message) }
   if (!existsSync(queueFile)) return
   const taken = join(libraryDir, `.queue-${Date.now()}.taking`)
   renameSync(queueFile, taken)
@@ -3076,11 +3337,13 @@ export function libraryPlugin(): Plugin {
       try { migrateDigests() } catch (error) { console.error('[refkit] выжимки не перенесены в ленту:', (error as Error).message) }
       // Превью интерфейса не читает домашние источники и не возобновляет работу моделей.
       const preview = process.env.REFKIT_PREVIEW === '1'
-      if (!preview) { resume(); drainQueue() }
+      const drain = !preview || process.env.REFKIT_DRAIN_QUEUE === '1' // демо с правом «можно»: материалы, сохранённые агентом, должны разбираться; resume и backfill остаются выключены
+      if (!preview) resume()
+      if (drain) drainQueue()
       setTimeout(() => { try { paintColors() } catch (error) { console.error('[refkit] цвета не посчитаны:', (error as Error).message) } }, 2000)
       scheduleIndex()
       server.httpServer?.once('listening', () => { const address = server.httpServer?.address(); if (address && typeof address === 'object') appOrigin = `http://localhost:${address.port}` })
-      const timer = setInterval(() => { if (!preview) drainQueue(); try { paintColors() } catch { /* следующий раз */ } }, 60_000)
+      const timer = setInterval(() => { if (drain) drainQueue(); try { paintColors() } catch { /* следующий раз */ } }, 60_000)
       const cuesTimer = setInterval(() => { if (!preview) void backfillCues() }, 30_000)
       server.httpServer?.on('close', () => { clearInterval(timer); clearInterval(cuesTimer) })
 
@@ -3194,7 +3457,9 @@ export function libraryPlugin(): Plugin {
           // Команды подключения MCP (R16) — путь к серверу знает только сервер
           if (req.method === 'GET' && rawId === 'mcp') {
             const server = join(import.meta.dirname, 'mcp', 'server.mjs')
-            return res.end(JSON.stringify({ claude: `claude mcp add refkit -- node "${server}"`, codex: `codex mcp add refkit -- node "${server}"` }))
+            // connected — внешний агент уже обращался по MCP (в журнале есть записи): тогда агенту хватает ссылки refkit:canvas/…, без путей к файлам
+            const connected = (() => { try { return readFileSync(join(libraryDir, '.mcp-log.jsonl'), 'utf8').trim().length > 0 } catch { return false } })()
+            return res.end(JSON.stringify({ connected, claude: `claude mcp add refkit -- node "${server}"`, codex: `codex mcp add refkit -- node "${server}"` }))
           }
           // Импорт из Are.na: GET /import?arena=<ссылка или slug> — сколько найдётся; POST { arena } — начать (в фоне)
           if (rawId === 'import') {
@@ -3245,6 +3510,28 @@ export function libraryPlugin(): Plugin {
               writePermissions(next)
             }
             return res.end(JSON.stringify(readPermissions()))
+          }
+          // Папка проекта (shared/project-folder.mjs): просмотр списка файлов для чипов, выбор папки родным диалогом macOS, открыть файл
+          if (rawId === 'project-scan' && req.method === 'POST') {
+            const body = await readBody(req)
+            const scan = scanProject(String(body.path ?? ''), { exclude: Array.isArray(body.exclude) ? body.exclude.map(String) : [], off: Array.isArray(body.off) ? body.off.map(String) : [] })
+            return res.end(JSON.stringify({ ...scan, message: projectProblem(scan.error) || undefined }))
+          }
+          if (rawId === 'choose-folder' && req.method === 'POST') {
+            const body = await readBody(req)
+            const prompt = String(body.prompt ?? t('Выбери папку проекта')).replace(/["\\]/g, '')
+            execFile('osascript', ['-e', `POSIX path of (choose folder with prompt "${prompt}")`], { timeout: 300000 }, (error, stdout) => {
+              const path = String(stdout ?? '').trim().replace(/\/$/, '')
+              res.end(JSON.stringify(error || !path ? { cancelled: true } : { path }))
+            })
+            return
+          }
+          if (rawId === 'open-path' && req.method === 'POST') {
+            const body = await readBody(req)
+            const full = insideRoot(String(body.root ?? ''), String(body.path ?? ''))
+            if (!full || !existsSync(full)) { res.statusCode = 404; return res.end(JSON.stringify({ error: t('Файла нет') })) }
+            execFile('open', [full], () => undefined)
+            return res.end(JSON.stringify({ ok: true }))
           }
           // Свои действия: GET — список, DELETE { id } — убрать
           if (rawId === 'actions') {
@@ -3462,7 +3749,8 @@ export function libraryPlugin(): Plugin {
               const thread = web !== 'ask' && state.thread.at(-1)?.webAsk ? state.thread.slice(0, -1) : state.thread
               // «actions» — не карточка, а контекст страницы Actions: агент предлагает новый Action
               const focus = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => id === 'actions' || id === 'memory' || existsSync(metaPath(safeId(id)))).slice(0, 30) : []
-              if (command && !state.asking) { writeAgent({ ...state, thread, asking: true, askError: undefined }); setRunAction('agent', body.actionId); void agentAsk(command, web, focus) }
+              const canvasId = typeof body.canvas === 'string' && existsSync(canvasFile(safeId(body.canvas))) ? safeId(body.canvas) : ''
+              if (command && !state.asking) { writeAgent({ ...state, thread, asking: true, askError: undefined }); setRunAction('agent', body.actionId); if (canvasId) void canvasAgentAsk(command, canvasId); else void agentAsk(command, web, focus) }
             }
             // «Запомнить: …?» под ответом общего агента: accept — в память, иначе предложение снимается
             if (act === 'remember') {
@@ -3614,6 +3902,10 @@ export function libraryPlugin(): Plugin {
                   writeCanvas(target, { ...applied.data, rev: (data.rev ?? 0) + 1, proposals: rest })
                   logDecision(target, `${t('Принял предложение агента')}: ${String((proposal as { note?: string }).note ?? '').slice(0, 120) || proposal.id}`)
                 } else { writeCanvas(target, { ...data, proposals: rest }); logDecision(target, `${t('Отклонил предложение агента')}: ${String((proposal as { note?: string }).note ?? '').slice(0, 120) || proposal.id}`) }
+                // Предложение из панели агента: ответ в ленте узнаёт решение и убирает кнопки
+                const agentState = readAgent()
+                const turn = agentState.thread.find((item) => item.canvasProposal?.id === proposal.id)
+                if (turn?.canvasProposal) { turn.canvasProposal.status = body.action === 'accept' ? 'applied' : 'declined'; writeAgent(agentState) }
                 return res.end(JSON.stringify(canvasView(target)))
               }
               if (sub === 'run') {
@@ -3690,6 +3982,22 @@ export function libraryPlugin(): Plugin {
                   printPdf(join(cwd, 'inner.html'), join(cwd, 'out.pdf'))
                   res.setHeader('content-type', 'application/pdf')
                   return res.end(readFileSync(join(cwd, 'out.pdf')))
+                } catch (error) { res.statusCode = 400; res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ error: (error as Error).message })) }
+              }
+              // «Копировать картинкой»: вся страница экрана PNG-байтами (ширина платформы, полная высота), в библиотеку ничего не пишется
+              if (sub === 'png') {
+                try {
+                  const node = canvasNode(readCanvas(target), nodeId)
+                  const outer = String(node?.data ? activeData(node).result ?? '' : '')
+                  if (!node || node.type !== 'screen' || !outer) throw new Error(t('У ноды нет страницы'))
+                  const raw = outer.match(/srcdoc="([^"]*)"/)?.[1]
+                  const page = raw ? raw.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&') : outer
+                  const phone = /<body[^>]*data-screen="phone"/i.test(outer + page)
+                  const cwd = isolated('png')
+                  const shot = await fullPageShot(page, cwd, phone ? 390 : 1440, join(cwd, 'page.png'))
+                  res.setHeader('content-type', 'image/png')
+                  res.setHeader('x-page-size', `${shot.w}x${shot.h}${shot.cut ? ' cut' : ''}`)
+                  return res.end(readFileSync(join(cwd, 'page.png')))
                 } catch (error) { res.statusCode = 400; res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ error: (error as Error).message })) }
               }
               if (sub === 'activate') {
