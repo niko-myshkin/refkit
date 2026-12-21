@@ -1,0 +1,9 @@
+{
+  "name": "refkit",
+  "version": "0.1.0",
+  "description": "A visual workbench for your coding agent: the agent builds chains of nodes on a canvas through MCP, you see every step, run it and accept it.",
+  "author": { "name": "Nikolai Myshkin" },
+  "homepage": "https://niko-myshkin.github.io/refkit",
+  "repository": "https://github.com/niko-myshkin/refkit",
+  "license": "MIT"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "refkit",
+  "owner": { "name": "Nikolai Myshkin" },
+  "plugins": [
+    {
+      "name": "refkit",
+      "source": "./plugin",
+      "description": "Canvas workbench for Claude Code: the agent builds chains of nodes, you see, run and accept them. Local, open source."
+    }
+  ]
+}
