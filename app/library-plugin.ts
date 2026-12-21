@@ -3356,6 +3356,8 @@ export function libraryPlugin(): Plugin {
       server.middlewares.use('/api/library', (req, res, next) => {
         const route = (req.url ?? '').split('?')[0].replace(/^\//, '').split('/')[0]
         if ((route === 'clip' || route === 'batch') && req.method !== 'GET') return next()
+        // The Chrome extension reads the key itself. A web page cannot forge an Origin of chrome-extension://, so this does not open the key to sites
+        if (route === 'clip-key' && req.method === 'GET' && String(req.headers.origin ?? '').startsWith('chrome-extension://')) return next()
         const site = req.headers['sec-fetch-site'], origin = req.headers.origin, host = req.headers.host ?? ''
         const foreignSite = site !== undefined && site !== 'same-origin' && site !== 'none'
         const foreignOrigin = origin !== undefined && origin !== `http://${host}` && origin !== `https://${host}`
@@ -3819,7 +3821,8 @@ export function libraryPlugin(): Plugin {
           // Расширение: GET /clip-key только с localhost-страницы Refkit показывает ключ для привязки; POST /clip — приём страницы
           if (rawId === 'clip-key' && req.method === 'GET') {
             // Ключ показываем только странице самого Refkit: без заголовков браузера (локальный процесс) и с чужого сайта не отдаём
-            if (req.headers['sec-fetch-site'] !== 'same-origin') { res.statusCode = 403; return res.end(JSON.stringify({ error: 'Only the Refkit page may read the key' })) }
+            const fromExtension = String(req.headers.origin ?? '').startsWith('chrome-extension://')
+            if (!fromExtension && req.headers['sec-fetch-site'] !== 'same-origin') { res.statusCode = 403; return res.end(JSON.stringify({ error: 'Only the Refkit page may read the key' })) }
             return res.end(JSON.stringify({ key: clipKey() }))
           }
           const keyOk = () => {
