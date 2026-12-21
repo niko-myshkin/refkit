@@ -8,7 +8,8 @@ export async function server() {
   const get = (path: string) => fetch(`${base}/api/library/${path}`).then((response) => response.json())
   // Ключ берём у сервера при первом запуске: страница с чужого сайта его не прочтёт (CORS), расширение — да (host_permissions)
   let key = stored as string | undefined
-  if (!key) { key = (await get('clip-key')).key as string; await chrome.storage.local.set({ key }) }
+  // POST, because the browser always sends Origin (our fixed extension ID) with a POST; a GET from an extension carries no Origin
+  if (!key) { key = (await fetch(`${base}/api/library/clip-key`, { method: 'POST' }).then((response) => response.json())).key as string; await chrome.storage.local.set({ key }) }
   return { base: base as string, key, get }
 }
 

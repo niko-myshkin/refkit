@@ -3360,7 +3360,7 @@ export function libraryPlugin(): Plugin {
         const route = (req.url ?? '').split('?')[0].replace(/^\//, '').split('/')[0]
         if ((route === 'clip' || route === 'batch') && req.method !== 'GET') return next()
         // The Chrome extension reads the key itself. Only our extension (fixed ID, see "key" in extension/public/manifest.json) is let in: a web page cannot forge this Origin, and another extension has a different ID
-        if (route === 'clip-key' && req.method === 'GET' && req.headers.origin === EXTENSION_ORIGIN) return next()
+        if (route === 'clip-key' && req.method === 'POST' && req.headers.origin === EXTENSION_ORIGIN) return next()
         const site = req.headers['sec-fetch-site'], origin = req.headers.origin, host = req.headers.host ?? ''
         const foreignSite = site !== undefined && site !== 'same-origin' && site !== 'none'
         const foreignOrigin = origin !== undefined && origin !== `http://${host}` && origin !== `https://${host}`
@@ -3822,10 +3822,14 @@ export function libraryPlugin(): Plugin {
             return res.end(JSON.stringify(graphState()))
           }
           // Расширение: GET /clip-key только с localhost-страницы Refkit показывает ключ для привязки; POST /clip — приём страницы
+          // The extension asks with POST: only its fixed ID passes the check above, so the Refkit page's GET stays the only other way in
+          if (rawId === 'clip-key' && req.method === 'POST') {
+            if (req.headers.origin !== EXTENSION_ORIGIN) { res.statusCode = 403; return res.end(JSON.stringify({ error: 'Only the Refkit extension may ask for the key' })) }
+            return res.end(JSON.stringify({ key: clipKey() }))
+          }
           if (rawId === 'clip-key' && req.method === 'GET') {
             // Ключ показываем только странице самого Refkit: без заголовков браузера (локальный процесс) и с чужого сайта не отдаём
-            const fromExtension = req.headers.origin === EXTENSION_ORIGIN
-            if (!fromExtension && req.headers['sec-fetch-site'] !== 'same-origin') { res.statusCode = 403; return res.end(JSON.stringify({ error: 'Only the Refkit page may read the key' })) }
+            if (req.headers['sec-fetch-site'] !== 'same-origin') { res.statusCode = 403; return res.end(JSON.stringify({ error: 'Only the Refkit page may read the key' })) }
             return res.end(JSON.stringify({ key: clipKey() }))
           }
           const keyOk = () => {
