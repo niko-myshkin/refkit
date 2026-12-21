@@ -36,22 +36,45 @@
 - **Claude Code and/or Codex CLI**, signed in. AI steps use your subscription; there is no API key and no cloud.
 - Optional: `yt-dlp` for YouTube subtitles. Image generation currently works through Codex only.
 
-## Quick start
+## Install (about 5 minutes)
+
+You need a Mac, Node.js 20+, Google Chrome and Claude Code or Codex, signed in (see Requirements).
+
+### 1. The app and the Claude Code plugin
+In Claude Code:
+```text
+/plugin marketplace add niko-myshkin/refkit
+/plugin install refkit@refkit
+/refkit open
+```
+The first run downloads the app to `~/.refkit/src` and installs its dependencies (a few minutes, once). After that it starts in seconds and opens in your browser. Your library lives in `~/.refkit/library`. More details: [`plugin/README.md`](plugin/README.md).
+
+### 2. The Chrome extension (Collect)
+One button saves the open page into Refkit.
+1. Download `refkit-extension.zip` from the [latest release](../../releases/latest) and unzip it.
+2. Open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked** and choose the unzipped folder.
+3. Keep Refkit running. If it is not running, the extension queues what you save and sends it when the app is back.
+
+The extension talks to `http://localhost:5173`. If you changed the port, set `{ base: "http://localhost:<port>" }` in the extension's `chrome.storage.local`.
+
+### Without Claude Code (Codex, or just looking around)
 ```bash
 git clone https://github.com/niko-myshkin/refkit.git
 cd refkit/app
 npm install
 npm run dev
 ```
-Open http://localhost:5173. You'll see the demo library (`library/`), so there is something to look at right away.
-
-To keep your own materials in a separate folder:
+Open http://localhost:5173. You'll see the demo library (`library/`), so there is something to look at right away. To keep your own materials in a separate folder:
 ```bash
 REFKIT_LIBRARY=~/RefkitLibrary npm run dev
 ```
+Codex: `codex mcp add refkit -- node /path/to/refkit/plugin/server/server.mjs`. Build the extension yourself with `npm run ext:zip` in `app/`.
+
+### Something went wrong?
+The server log is `~/.refkit/server.log` for the plugin install. Open a [feedback or bug issue](../../issues/new/choose) and say where you got stuck. That is the most useful thing you can tell me.
 
 ## Connect your agent (MCP)
-In the app, open the agent connection and copy the ready command for Claude Code or Codex. After that your agent can search the library, follow concept links, read memory and canvases, and propose saves and edits. It cannot run nodes.
+With the plugin, the connection is already set up. Without it, open the agent connection in the app and copy the ready command for Claude Code or Codex. After that your agent can search the library, follow concept links, read memory and canvases, and propose saves and edits. It cannot run nodes.
 
 ## How it works, honestly
 - It's a **local web app**: a Vite dev server plus a plugin that reads and writes files in the library folder and launches your agent CLI. Not a packaged app yet.

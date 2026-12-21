@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "ext:build": "vite build -c extension/vite.config.ts && EXT_ENTRY=extract vite build -c extension/vite.config.ts && EXT_ENTRY=background vite build -c extension/vite.config.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ext:zip": "npm run ext:build && cd extension/dist && zip -qr ../../../refkit-extension.zip ."
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

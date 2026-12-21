@@ -19,3 +19,5 @@ library/INDEX.md
 # Local environment files and files the MCP server copies into a library
 .env*
 library/.inbox-files/
+
+refkit-extension.zip

@@ -1,14 +1,15 @@
 // Отправка в Refkit и очередь (grill-extension.md): сервер не запущен — страница ждёт в chrome.storage.local,
 // на иконке счётчик, фоновый скрипт досылает сам. Общий код окна и фонового скрипта.
 export type Body = Record<string, unknown>
-export const defaultBase = 'http://localhost:5203' // копия для ролика: демо ролика 2, не личная библиотека на 5173 // дев-сервер Refkit; переопределяется в chrome.storage.local { base }
+export const defaultBase = 'http://localhost:5173' // дев-сервер Refkit; переопределяется в chrome.storage.local { base }
 
 export async function server() {
   const { base = defaultBase, key: stored } = await chrome.storage.local.get(['base', 'key'])
   const get = (path: string) => fetch(`${base}/api/library/${path}`).then((response) => response.json())
   // Ключ берём у сервера при первом запуске: страница с чужого сайта его не прочтёт (CORS), расширение — да (host_permissions)
   let key = stored as string | undefined
-  if (!key) { key = (await get('clip-key')).key as string; await chrome.storage.local.set({ key }) }
+  // POST, because the browser always sends Origin (our fixed extension ID) with a POST; a GET from an extension carries no Origin
+  if (!key) { key = (await fetch(`${base}/api/library/clip-key`, { method: 'POST' }).then((response) => response.json())).key as string; await chrome.storage.local.set({ key }) }
   return { base: base as string, key, get }
 }
 
