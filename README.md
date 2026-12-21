@@ -51,7 +51,7 @@ The first run downloads the app to `~/.refkit/src` and installs its dependencies
 
 ### 2. The Chrome extension (Collect)
 One button saves the open page into Refkit.
-1. Download `refkit-extension.zip` from the [latest release](../../releases/latest) and unzip it.
+1. Download `refkit-extension.zip` from the [v0.1.1-beta release](https://github.com/niko-myshkin/refkit/releases/tag/v0.1.1-beta) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked** and choose the unzipped folder.
 3. Keep Refkit running. If it is not running, the extension queues what you save and sends it when the app is back.
 
