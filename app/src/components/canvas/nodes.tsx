@@ -13,7 +13,7 @@ import { BaseNode } from '@/components/base-node'
 import { ButtonEdge } from '@/components/button-edge'
 import { AnimatedSvgEdge } from '@/components/animated-svg-edge'
 import { type NodeStatus } from '@/components/node-status-indicator'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Toolbar } from '@/components/ai-elements/toolbar'
 import { RotateCcw, Expand, SquareArrowUpRight, SquareX, FolderOpen, Layers, ChevronLeft, ChevronRight, Bot, Plus, Play, Square, X, Eye, FileText, Maximize2, BookmarkPlus, ChevronDown, CopyPlus, Clipboard, Images, ListChecks, PanelTop, Ungroup, Minimize2, Image as ImageIcon, Shapes, Trash2, Type, Pencil, Download, MessageSquarePlus, ZoomIn, ZoomOut, Ellipsis, List as ListIcon, LayoutGrid, type LucideIcon } from 'lucide-react'
 import { BaseEdge, getBezierPath, Handle, NodeResizeControl, Position, useReactFlow, useStore, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
@@ -27,7 +27,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SNAPSHOT, type ActionItem } from '@/lib/library'
@@ -93,8 +93,8 @@ export function PortHandle({ type, port, add, label }: { type: 'source' | 'targe
 }
 export const ratioOf = (ratio: string) => { const [a, b] = ratio.split('/').map((part) => Number(part.trim())); return a > 0 && b > 0 ? b / a : 3 / 4 }
 
-export type Env = { expandedId?: string | null; collapse?: () => void; toggleComment?: () => void; editText?: (id: string, from: string, to: string) => void; fitHeight: (nodeId: string, height: number) => void; downloadPdf: (nodeId: string) => void; copyImage: (nodeId: string) => void; runAfter: (nodeId: string) => void; refine: (nodeId: string, text: string) => void; activate: (nodeId: string, index: number) => void; redoItem: (nodeId: string, index: number) => void; commenting: boolean; apply: (id: string) => void; items: Map<string, CanvasItem>; open: (id: string) => void; patch: (id: string, data: Record<string, unknown>) => void; remove: (id: string) => void; duplicate: (id: string) => void; showPrompt: (id: string) => void; expand: (id: string) => void; addNext: (id: string) => void; insertBetween: (edgeId: string) => void; outgoing: Set<string>; run: (id: string) => void; runFrom: (id: string) => void; runAll: () => void; stop: (id: string) => void; save: (id: string) => void; download: (id: string) => void; copyForAgent: (id: string) => void; multi: boolean; placeCard: (groupId: string, ref: string) => void; removeFromGroup: (groupId: string, itemId: string) => void; ungroup: (listId: string) => void; toggleList: (listId: string) => void; addToFolder: (folderId: string) => void; addInput: (id: string) => void; restore: (id: string, index: number) => void; setKind: (id: string, kind: 'agent' | 'screen') => void; models: Array<{ key: string; label: string }>; defaultModel: string; actions: ActionItem[]; manage: () => void }
-export const CanvasEnv = createContext<Env>({ fitHeight: () => {}, downloadPdf: () => {}, copyImage: () => {}, runAfter: () => {}, refine: () => {}, activate: () => {}, redoItem: () => {}, commenting: false, apply: () => {}, items: new Map(), open: () => {}, patch: () => {}, remove: () => {}, duplicate: () => {}, showPrompt: () => {}, expand: () => {}, addNext: () => {}, insertBetween: () => {}, outgoing: new Set<string>(), run: () => {}, runFrom: () => {}, runAll: () => {}, stop: () => {}, save: () => {}, download: () => {}, copyForAgent: () => {}, multi: false, placeCard: () => {}, removeFromGroup: () => {}, ungroup: () => {}, toggleList: () => {}, addToFolder: () => {}, addInput: () => {}, restore: () => {}, setKind: () => {}, models: [], defaultModel: '', actions: [], manage: () => {} })
+export type Env = { expandedId?: string | null; collapse?: () => void; toggleComment?: () => void; editText?: (id: string, from: string, to: string) => void; fitHeight: (nodeId: string, height: number) => void; downloadPdf: (nodeId: string) => void; copyImage: (nodeId: string) => void; runAfter: (nodeId: string) => void; refine: (nodeId: string, text: string) => void; activate: (nodeId: string, index: number) => void; redoItem: (nodeId: string, index: number) => void; commenting: boolean; apply: (id: string) => void; items: Map<string, CanvasItem>; open: (id: string) => void; patch: (id: string, data: Record<string, unknown>) => void; remove: (id: string) => void; duplicate: (id: string) => void; showPrompt: (id: string) => void; expand: (id: string) => void; addNext: (id: string) => void; insertBetween: (edgeId: string) => void; outgoing: Set<string>; run: (id: string) => void; runFrom: (id: string) => void; runAll: () => void; stop: (id: string) => void; save: (id: string) => void; download: (id: string) => void; copyForAgent: (id: string) => void; multi: boolean; placeCard: (groupId: string, ref: string) => void; removeFromGroup: (groupId: string, itemId: string) => void; ungroup: (listId: string) => void; toggleList: (listId: string) => void; addToFolder: (folderId: string) => void; addInput: (id: string) => void; restore: (id: string, index: number) => void; pickVariant: (id: string, file: string) => void; setKind: (id: string, kind: 'agent' | 'screen') => void; models: Array<{ key: string; label: string; provider?: 'claude' | 'codex' }>; defaultModel: string; imageDefaultModel: string; actions: ActionItem[]; manage: () => void }
+export const CanvasEnv = createContext<Env>({ fitHeight: () => {}, downloadPdf: () => {}, copyImage: () => {}, runAfter: () => {}, refine: () => {}, activate: () => {}, redoItem: () => {}, commenting: false, apply: () => {}, items: new Map(), open: () => {}, patch: () => {}, remove: () => {}, duplicate: () => {}, showPrompt: () => {}, expand: () => {}, addNext: () => {}, insertBetween: () => {}, outgoing: new Set<string>(), run: () => {}, runFrom: () => {}, runAll: () => {}, stop: () => {}, save: () => {}, download: () => {}, copyForAgent: () => {}, multi: false, placeCard: () => {}, removeFromGroup: () => {}, ungroup: () => {}, toggleList: () => {}, addToFolder: () => {}, addInput: () => {}, restore: () => {}, pickVariant: () => {}, setKind: () => {}, models: [], defaultModel: '', imageDefaultModel: '', actions: [], manage: () => {} })
 // Поля агентных нод, которыми владеет сервер (статус, результат, цена): клиент их не сохраняет, а подтягивает из ответов
 // Серверные и вычисляемые поля нод (результат, статус, цена…) описаны в реестре shared/canvas-nodes.mjs: derivedFields(type) / stripDerived(type, data)
 
@@ -170,7 +170,7 @@ export function NodeBar({ id, selected, runnable, hasOut, hasResult, screen }: {
         <DropdownMenu>
           <Tip label={t('Ещё')}><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Ещё')}><Ellipsis /></Button></DropdownMenuTrigger></Tip>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => showPrompt(id)}><FileText />{t('Показать запрос')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => showPrompt(id)}><FileText />{getNode(id)?.type === 'image' ? t('Что уйдёт в генератор') : t('Показать запрос')}</DropdownMenuItem>
             {result && !historical && (screen ? <DropdownMenuItem disabled={SNAPSHOT} onSelect={() => copyImage(id)}><ImageIcon />{t('Копировать картинкой')}</DropdownMenuItem> : <DropdownMenuItem onSelect={() => save(id)}><BookmarkPlus />{t('В библиотеку')}</DropdownMenuItem>)}
             {result && <DropdownMenuItem onSelect={() => download(id)}><Download />{screen ? t('Скачать HTML') : getNode(id)?.type === 'image' ? t('Скачать') : t('Скачать .md')}</DropdownMenuItem>}
             {result && !historical && deck && <DropdownMenuItem onSelect={() => downloadPdf(id)}><Download />{t('Скачать PDF')}</DropdownMenuItem>}
@@ -207,7 +207,7 @@ export function NodeMenu({ id, children }: { id: string; children: React.ReactNo
         {runnable && <ContextMenuItem disabled={SNAPSHOT} onSelect={() => runAll()}><Play />{t('Запустить всё')}</ContextMenuItem>}
         {runnable && <ContextMenuSeparator />}
         <ContextMenuItem onSelect={() => expand(id)}><Maximize2 />{t('Развернуть')}</ContextMenuItem>
-        {runnable && <ContextMenuItem onSelect={() => showPrompt(id)}><FileText />{t('Показать запрос')}</ContextMenuItem>}
+        {runnable && <ContextMenuItem onSelect={() => showPrompt(id)}><FileText />{node?.type === 'image' ? t('Что уйдёт в генератор') : t('Показать запрос')}</ContextMenuItem>}
         {result && <ContextMenuSeparator />}
         <ContextMenuItem onSelect={() => copyForAgent(id)}><AgentCopyIcon />{t('Скопировать для агента')}</ContextMenuItem>
         {result && !historical && (screen ? <ContextMenuItem disabled={SNAPSHOT} onSelect={() => copyImage(id)}><ImageIcon />{t('Копировать картинкой')}</ContextMenuItem> : <ContextMenuItem onSelect={() => save(id)}><BookmarkPlus />{t('В библиотеку')}</ContextMenuItem>)}
@@ -626,7 +626,7 @@ export const TEMPLATES: { key: string; label: string; hint: string; caption?: [s
 ]
 
 export type AgentUsage = { input?: number; output?: number; cached?: number; seconds?: number }
-export type AgentData = { brandMark?: string; fold?: 'entries' | 'headings' | 'lead'; held?: boolean; actions?: string[]; autoPick?: boolean; activeAt?: number; productName?: string; comments?: CardComment[]; imageFile?: string; brandMonogram?: boolean; sized?: boolean; fit?: boolean; context?: Array<{ kind: 'card' | 'text' | 'result' | 'group'; id?: string; image?: string; images?: string[]; label: string }>; inputRefs?: string[]; history?: Array<{ result?: string; imageFile?: string; ranAt?: number }>; title?: string; instr?: string; status?: string; result?: string; error?: string; ranAt?: number; stale?: boolean; estimateK?: number; estimateMin?: number; modelLabel?: string; inputNames?: string[]; usage?: AgentUsage[]; pick?: boolean; choice?: number; items?: string[]; needsChoice?: string }
+export type AgentData = { brandMark?: string; fold?: 'entries' | 'headings' | 'lead'; held?: boolean; actions?: string[]; autoPick?: boolean; activeAt?: number; productName?: string; comments?: CardComment[]; imageFile?: string; variants?: string[]; variantFailed?: number; count?: number; brandMonogram?: boolean; sized?: boolean; fit?: boolean; context?: Array<{ kind: 'card' | 'text' | 'result' | 'group'; id?: string; image?: string; images?: string[]; label: string; nodeId?: string; mode?: 'hero' | 'similar' }>; refModes?: Record<string, 'hero' | 'similar'>; inputRefs?: string[]; history?: Array<{ result?: string; imageFile?: string; variants?: string[]; ranAt?: number }>; title?: string; instr?: string; status?: string; result?: string; error?: string; ranAt?: number; stale?: boolean; estimateK?: number; estimateMin?: number; modelLabel?: string; inputNames?: string[]; usage?: AgentUsage[]; pick?: boolean; choice?: number; items?: string[]; needsChoice?: string }
 // Состояние ноды для строки и индикатора: общее у компактной ноды и у панели результата
 export function agentState(data: AgentData) {
   const status = data.status ?? 'idle'
@@ -646,7 +646,7 @@ export function agentState(data: AgentData) {
 // Запуск — только кнопкой владельца (⌘ ↵ в поле тоже запускает; Enter — перенос строки)
 // «В контексте»: миниатюры 24 px в одну строку, крутится вбок. Затухание только у того края, куда ещё есть что крутить
 type ContextItem = NonNullable<AgentData['context']>[number]
-function ContextStrip({ items }: { items: ContextItem[] }) {
+function ContextStrip({ items, onMode }: { items: ContextItem[]; onMode?: (nodeId: string, mode: 'style' | 'hero' | 'similar') => void }) {
   const row = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState({ start: false, end: false })
   const measure = () => {
@@ -667,7 +667,20 @@ function ContextStrip({ items }: { items: ContextItem[] }) {
     <div ref={row} onScroll={measure} style={{ maskImage: mask, WebkitMaskImage: mask }}
       className={cn('nodrag nowheel ml-auto flex min-w-0 items-center gap-1 overflow-x-auto rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', items.length > 0 && 'bg-muted/40 p-1')} role="list" aria-label={t('В контексте')}>
       {items.map((item, index) => <Tooltip key={index}><TooltipTrigger asChild>{item.image
-        ? <img role="listitem" src={item.image} alt={item.label} draggable={false} className="size-6 shrink-0 rounded-control object-cover" />
+        ? onMode && item.nodeId
+          // Нода «Картинка»: клик по миниатюре — как её читать: только стиль (по умолчанию) или сохранить героя
+          ? <span role="listitem" className="inline-flex shrink-0"><DropdownMenu>
+            <DropdownMenuTrigger asChild><button type="button" aria-label={t('Как использовать «{name}»', { name: item.label })} className={cn('nodrag shrink-0 rounded-control', item.mode && 'ring-2 ring-port-text ring-offset-1 ring-offset-background')}><img src={item.image} alt={item.label} draggable={false} className="size-6 rounded-control object-cover" /></button></DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">{item.label}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={item.mode ?? 'style'} onValueChange={(value) => onMode(item.nodeId!, value as 'style' | 'hero' | 'similar')}>
+                <DropdownMenuRadioItem className="text-xs" value="style">{t('Только стиль')}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem className="text-xs" value="hero">{t('Сохранить героя')}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem className="text-xs" value="similar">{t('Похожий герой')}</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu></span>
+          : <img role="listitem" src={item.image} alt={item.label} draggable={false} className="size-6 shrink-0 rounded-control object-cover" />
         : item.kind === 'group'
           ? <span role="listitem" aria-label={item.label} className="relative size-6 shrink-0">{(item.images ?? []).slice(0, 3).map((src, at) => <img key={at} src={src} alt="" draggable={false} className="absolute size-4 rounded-sm border border-card object-cover" style={{ left: at * 4, top: at * 4 }} />)}</span>
           : <span role="listitem" aria-label={item.label} className="grid size-6 shrink-0 place-items-center rounded-control bg-muted text-muted-foreground">{item.kind === 'text' ? <Type className="size-3.5" /> : <FileText className="size-3.5" />}</span>}</TooltipTrigger><TooltipContent>{item.label}</TooltipContent></Tooltip>)}
@@ -679,7 +692,7 @@ function ContextStrip({ items }: { items: ContextItem[] }) {
 export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData>>) {
   // Поля тащатся вместе с нодой, пока в них не печатаешь: клик ставит фокус (и только тогда nodrag), иначе за любое место ноды её можно двигать
   const [typing, setTyping] = useState<'title' | 'instr' | null>(null)
-  const { fitHeight, patch, run, stop, addNext, outgoing, models, defaultModel, activate, refine, runAfter, addInput, commenting, apply, editText } = useContext(CanvasEnv)
+  const { fitHeight, patch, run, stop, addNext, outgoing, models, defaultModel, imageDefaultModel, pickVariant, activate, refine, runAfter, addInput, commenting, apply, editText } = useContext(CanvasEnv)
   const expanded = useContext(CanvasEnv).expandedId === id
   const [zoomed, setZoomed] = useState(false)
   const [editingScreen, setEditingScreen] = useState(false)
@@ -697,7 +710,7 @@ export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData
   // Показанная версия и есть текущая: стрелки меняют activeAt, и дальше по цепочке идёт именно она
   const at = typeof data.activeAt === 'number' && data.activeAt < total - 1 ? data.activeAt : total - 1
   const old = at < total - 1
-  const shown: { result?: string; imageFile?: string } = old ? past[at] : { result: data.result, imageFile: data.imageFile }
+  const shown: { result?: string; imageFile?: string; variants?: string[] } = old ? past[at] : { result: data.result, imageFile: data.imageFile, variants: data.variants }
   const waiting = Boolean(data.needsChoice && !old)
   const hasResult = !waiting && Boolean(shown.result || shown.imageFile)
   // Режим pick: результат читается как список вариантов, владелец отмечает один, дальше идёт только он; у прошлой версии отметка недоступна
@@ -775,7 +788,12 @@ export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData
                       onSave={(text) => { patch(id, { comments: [...(data.comments ?? []), { id: `c-${Date.now()}`, text, at: Date.now(), x: Math.min(1, (compose.info.rect[0] + compose.info.rect[2] / 2) / compose.size[0]), y: Math.min(1, compose.info.rect[1] / compose.size[1]), h: compose.size[1], el: compose.info }] }); setCompose(null) }} />
                   )}</>
                 : image && shown.imageFile
-                  ? <div className={cn('relative mx-auto w-fit', expanded && zoomed ? '' : 'h-full max-w-full')}><img src={shown.imageFile} alt={data.title ?? t('Картинка')} className={cn(expanded && zoomed ? 'block max-w-none rounded-md' : 'block h-full w-auto max-w-full rounded-md object-contain', data.brandMonogram ? 'bg-white' : 'bg-background/60')} />{!old && <PinLayer comments={data.comments ?? []} active={commenting} onHover={() => {}} onCancel={() => {}} onSave={(text, x, y) => patch(id, { comments: [...(data.comments ?? []), { id: `c-${Date.now()}`, text, at: Date.now(), x, y }] })} />}</div>
+                  ? <div className="flex h-full flex-col"><div className="min-h-0 flex-1"><div className={cn('relative mx-auto w-fit', expanded && zoomed ? '' : 'h-full max-w-full')}><img src={shown.imageFile} alt={data.title ?? t('Картинка')} className={cn(expanded && zoomed ? 'block max-w-none rounded-md' : 'block h-full w-auto max-w-full rounded-md object-contain', data.brandMonogram ? 'bg-white' : 'bg-background/60')} />{!old && <PinLayer comments={data.comments ?? []} active={commenting} onHover={() => {}} onCancel={() => {}} onSave={(text, x, y) => patch(id, { comments: [...(data.comments ?? []), { id: `c-${Date.now()}`, text, at: Date.now(), x, y }] })} />}</div></div>{(shown.variants?.length ?? 0) > 1 && (
+                      <div className="nodrag mt-2 flex shrink-0 items-center justify-center gap-1.5" role="radiogroup" aria-label={t('Варианты картинки')}>
+                        {shown.variants!.map((file, at) => <button key={file} type="button" role="radio" aria-checked={file === shown.imageFile} aria-label={t('Вариант {n}', { n: at + 1 })} disabled={old || running} onClick={() => pickVariant(id, file)} className={cn('size-10 shrink-0 overflow-hidden rounded-md border border-border/60 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-port-text', file === shown.imageFile ? 'ring-2 ring-port-text' : 'opacity-70 hover:opacity-100', (old || running) && 'cursor-default')}><img src={file} alt="" className="size-full object-cover" /></button>)}
+                        {Boolean(data.variantFailed) && !old && <span className="text-xs text-muted-foreground">{t('{n} не вышло', { n: data.variantFailed })}</span>}
+                      </div>
+                    )}</div>
                   : data.pick && pickItems.length >= 2
                     ? <BrandMarkContext.Provider value={data.brandMark}><BrandWordmarkContext.Provider value={wordmark}><VariantList nodeId={id} items={pickItems} choice={data.choice ?? (data.autoPick ? 0 : undefined)} old={old} busy={running} product={data.productName} canRedo onChoose={(index) => patch(id, { choice: index })} /></BrandWordmarkContext.Provider></BrandMarkContext.Provider>
                     : <FoldedResult text={shown.result!} />)
@@ -802,14 +820,27 @@ export function AgentNode({ id, data, selected, type }: NodeProps<Node<AgentData
         </div>
       )}
       <div className="@container/foot flex items-center gap-1.5 px-3 pb-3">
-        <ContextStrip items={data.context ?? []} />
+        <ContextStrip items={data.context ?? []} onMode={image ? (nodeId, picked) => { const next = { ...(data.refModes ?? {}) }; if (picked !== 'style') next[nodeId] = picked; else delete next[nodeId]; patch(id, { refModes: Object.keys(next).length ? next : undefined }) } : undefined} />
         <Button variant="ghost" size="icon-sm" className="nodrag size-8 shrink-0 rounded-lg bg-muted/60 [&_svg]:size-4" aria-label={t('Добавить в контекст')} onClick={() => addInput(id)}><Plus /></Button>
         <span className="min-w-0 flex-1" />
-        {!image && <Select value={(data as { model?: string }).model ?? 'default'} onValueChange={(value) => patch(id, { model: value === 'default' ? undefined : value })}>
+        {image && <Select value={String([2, 4].includes(Number(data.count)) ? data.count : 1)} disabled={running} onValueChange={(value) => patch(id, { count: Number(value) === 1 ? undefined : Number(value) })}>
+          <SelectTrigger aria-label={t('Сколько вариантов')} size="sm" className="nodrag h-7 shrink-0 gap-1 rounded-lg border-0 bg-muted/60 px-3 text-xs tabular-nums shadow-none"><SelectValue /></SelectTrigger>
+          <SelectContent align="start">
+            <SelectGroup>
+              <SelectLabel className="text-xs font-normal">{t('Лимит тратится кратно')}</SelectLabel>
+              <SelectItem className="text-xs" value="1">×1</SelectItem>
+              <SelectItem className="text-xs" value="2">×2</SelectItem>
+              <SelectItem className="text-xs" value="4">×4</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>}
+        {image && [2, 4].includes(Number(data.count)) && <span className="hidden shrink-0 text-xs text-muted-foreground @md/foot:inline">{t('лимит ×{n}', { n: data.count })}</span>}
+        {<Select value={(data as { model?: string }).model ?? 'default'} onValueChange={(value) => patch(id, { model: value === 'default' ? undefined : value })}>
           <SelectTrigger aria-label={t('Модель ноды')} size="sm" className="nodrag h-7 max-w-[160px] shrink-0 gap-1 rounded-lg border-0 bg-muted/60 px-3 text-xs shadow-none"><SelectValue>{data.modelLabel ?? (defaultModel || t('Модель'))}</SelectValue></SelectTrigger>
           <SelectContent align="start">
-            <SelectItem className="text-xs" value="default">{t('По умолчанию')}{defaultModel ? ` · ${defaultModel}` : ''}</SelectItem>
-            {models.map((model) => <SelectItem className="text-xs" key={model.key} value={model.key}>{model.label}</SelectItem>)}
+            {/* Картинку рисует инструмент Codex, поэтому у ноды «Картинка» только модели Codex: они ведут инструмент, сам рисунок делает он */}
+            <SelectItem className="text-xs" value="default">{t('По умолчанию')}{(image ? imageDefaultModel : defaultModel) ? ` · ${image ? imageDefaultModel : defaultModel}` : ''}</SelectItem>
+            {models.filter((model) => !image || model.provider === 'codex').map((model) => <SelectItem className="text-xs" key={model.key} value={model.key}>{model.label}</SelectItem>)}
           </SelectContent>
         </Select>}
         {screen && <Select value={['fluid', 'landing'].includes(String((data as { designSystem?: string }).designSystem)) ? String((data as { designSystem?: string }).designSystem) : 'shadcn'} disabled={running} onValueChange={(value) => patch(id, { designSystem: value })}>

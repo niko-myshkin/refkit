@@ -79,10 +79,11 @@ export const library = {
   stopCanvasNode: (id: string, node: string) => call<{ ok: boolean }>(`/canvas/${id}/stop`, 'POST', { node }),
   resolveCanvasProposal: (id: string, proposal: string, action: 'accept' | 'decline') => call<CanvasData>(`/canvas/${id}/proposal`, 'POST', { proposal, action }),
   activateCanvasVersion: (id: string, node: string, index: number) => call<{ ok: boolean }>(`/canvas/${id}/activate`, 'POST', { node, index }),
+  pickCanvasVariant: (id: string, node: string, file: string) => call<{ ok: boolean }>(`/canvas/${id}/variant`, 'POST', { node, file }),
   restoreCanvasVersion: (id: string, node: string, index: number) => call<{ ok: boolean }>(`/canvas/${id}/restore`, 'POST', { node, index }),
   saveCanvasNode: <T>(id: string, node: string) => call<T>(`/canvas/${id}/save`, 'POST', { node }),
   exportCanvasNode: (id: string, node: string) => call<{ path: string; size: number; sourcePath?: string }>(`/canvas/${id}/export`, 'POST', { node }),
-  canvasPrompt: (id: string, node: string) => call<{ prompt: string; images: string[]; model: string }>(`/canvas/${id}/prompt`, 'POST', { node }),
+  canvasPrompt: (id: string, node: string) => call<{ prompt: string; images: string[]; attached?: Array<{ n: number; name: string; mode: 'style' | 'hero' | 'similar' | 'screen'; url: string }>; count?: number; model: string }>(`/canvas/${id}/prompt`, 'POST', { node }),
   // Просим сервер пересъёмку превью холста (старые холсты без картинки догоняются по мере показа)
   canvasThumb: (id: string) => call<{ ok: boolean }>(`/canvas/${id}/thumb`, 'POST', {}),
   canvas: (id: string) => call<CanvasData>(`/canvas/${id}`, 'GET'),

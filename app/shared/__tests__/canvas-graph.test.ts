@@ -102,6 +102,23 @@ describe('размер и позиция в правках', () => {
     expect(result.error).toBeUndefined()
     expect(result.data.nodes.find((node: { id: string }) => node.id === 'c2')).toMatchObject({ width: 260, height: 2000, position: { x: 5, y: 6 } })
   })
+  it('карточка без размера получает размер ручной карточки, иначе она схлопывается', () => {
+    const result = applyOps(base as never, [{ op: 'add_node', id: 'c3', type: 'card', position: { x: 500, y: 0 }, data: { ref: 'ref-3' } }])
+    expect(result.data.nodes.find((node: { id: string }) => node.id === 'c3')).toMatchObject({ width: 260, height: 170 })
+  })
+  it('новая нода не ложится на соседа или на край рамки, но внутри рамки остаётся', () => {
+    const board = { nodes: [
+      { id: 'f', type: 'frame', position: { x: 0, y: 0 }, width: 1000, height: 600, data: {} },
+      { id: 'a', type: 'agent', position: { x: 100, y: 100 }, width: 300, height: 200, data: { title: 'a', instr: '' } },
+      { id: 'edge', type: 'frame', position: { x: 2000, y: 0 }, width: 500, height: 500, data: {} },
+    ], edges: [] }
+    const free = applyOps(board as never, [{ op: 'add_node', id: 'n1', type: 'text', position: { x: 600, y: 100 }, width: 320, height: 120, data: {} }])
+    expect(free.data.nodes.find((node: { id: string }) => node.id === 'n1').position).toEqual({ x: 600, y: 100 })
+    const onNeighbour = applyOps(board as never, [{ op: 'add_node', id: 'n2', type: 'text', position: { x: 120, y: 120 }, width: 320, height: 120, data: {} }])
+    expect(onNeighbour.data.nodes.find((node: { id: string }) => node.id === 'n2').position).toEqual({ x: 120, y: 340 })
+    const onFrameEdge = applyOps(board as never, [{ op: 'add_node', id: 'n3', type: 'text', position: { x: 1900, y: 100 }, width: 320, height: 120, data: {} }])
+    expect(onFrameEdge.data.nodes.find((node: { id: string }) => node.id === 'n3').position.y).toBe(540)
+  })
   it('update_node меняет только размер и позицию, без data', () => {
     const result = applyOps(base as never, [{ op: 'update_node', id: 'c1', position: { x: 10, y: 20 }, width: 340, height: 180 }])
     expect(result.error).toBeUndefined()

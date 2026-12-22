@@ -4,7 +4,7 @@ import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { homedir } from 'node:os'
-import { extname, join, resolve, sep } from 'node:path'
+import { basename, extname, join, resolve, sep } from 'node:path'
 import { Readability } from '@mozilla/readability'
 import { JSDOM } from 'jsdom'
 import type { Plugin } from 'vite'
@@ -79,9 +79,12 @@ const ownerNote = (meta: Meta) => {
 type ModelOption = { key: string; label: string; note: string; provider: 'claude' | 'codex'; id: string; context: number; efforts?: readonly string[]; badge?: string; more?: boolean; off?: boolean }
 const all5 = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export const modelOptions: readonly ModelOption[] = [
-  { key: 'claude-opus', label: 'Opus 5.5', note: t('сильнейшая · лимиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-opus-5-5' },
-  { key: 'claude-sonnet', label: 'Sonnet 5.5', note: t('умнее · лимиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-sonnet-5-5' },
-  { key: 'claude-fable', label: 'Fable 5.1', note: t('нужны кредиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-fable-5-1', badge: t('нужны кредиты') },
+  { key: 'claude-opus-56', label: 'Opus 5.6', note: t('сильнейшая · лимиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-opus-5-6' },
+  { key: 'claude-sonnet-56', label: 'Sonnet 5.6', note: t('умнее · лимиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-sonnet-5-6' },
+  { key: 'claude-haiku-55', label: 'Haiku 5.5', note: t('быстрая · лимиты Claude'), context: 200_000, provider: 'claude', id: 'claude-haiku-5-5' },
+  { key: 'claude-opus', label: 'Opus 5.5', note: t('лимиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-opus-5-5', more: true },
+  { key: 'claude-sonnet', label: 'Sonnet 5.5', note: t('лимиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-sonnet-5-5', more: true },
+  { key: 'claude-fable', label: 'Fable 5.1', note: t('нужны кредиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-fable-5-1', badge: t('нужны кредиты'), more: true },
   { key: 'claude-haiku', label: 'Haiku 4.5', note: t('быстрая · лимиты Claude'), context: 200_000, provider: 'claude', id: 'claude-haiku-4-5-20251001', badge: t('по умолчанию') },
   { key: 'claude-sonnet-5', label: 'Sonnet 5', note: t('лимиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-sonnet-5', more: true },
   { key: 'claude-opus-5', label: 'Opus 5', note: t('лимиты Claude'), context: 1_000_000, efforts: all5, provider: 'claude', id: 'claude-opus-5', more: true },
@@ -91,7 +94,11 @@ export const modelOptions: readonly ModelOption[] = [
   { key: 'claude-opus-4-6', label: 'Opus 4.6', note: t('лимиты Claude'), context: 1_000_000, efforts: ['low', 'medium', 'high', 'max'], provider: 'claude', id: 'claude-opus-4-6', more: true },
   { key: 'claude-sonnet-4-6', label: 'Sonnet 4.6', note: t('лимиты Claude'), context: 1_000_000, efforts: ['low', 'medium', 'high', 'max'], provider: 'claude', id: 'claude-sonnet-4-6', more: true },
   // GPT — через Codex CLI по подписке ChatGPT; список и глубина — из ~/.codex/models_cache.json (ultra — вне нашей шкалы)
-  { key: 'gpt6-astra', label: 'GPT-6 Astra', note: t('сильнейшая · подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6-astra' },
+  { key: 'gpt63-astra', label: 'GPT-6.3 Astra', note: t('сильнейшая · подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6.3-astra' },
+  { key: 'gpt62-astra', label: 'GPT-6.2 Astra', note: t('подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6.2-astra', more: true },
+  { key: 'gpt62-sol', label: 'GPT-6.2 Sol', note: t('подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6.2-sol', more: true },
+  { key: 'gpt61-terra', label: 'GPT-6.1 Terra', note: t('подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6.1-terra', more: true },
+  { key: 'gpt6-astra', label: 'GPT-6 Astra', note: t('подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6-astra', more: true },
   { key: 'gpt61-sol', label: 'GPT-6.1 Sol', note: t('рабочая · подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6.1-sol' },
   { key: 'gpt6-sol', label: 'GPT-6 Sol', note: t('подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6-sol', more: true },
   { key: 'gpt6-luna', label: 'GPT-6 Luna', note: t('быстрая · подписка ChatGPT'), context: 272_000, efforts: all5, provider: 'codex', id: 'gpt-6-luna' },
@@ -2001,6 +2008,13 @@ function groupMembers(node: CNode, filtered = true): Meta[] {
   return order.flatMap((id) => { const meta = byId.get(id); return meta ? [meta] : [] })
 }
 // Модель ноды: своя из data.model (если такая есть и включена), иначе общая из настроек «Просьбы агенту»
+// Нода «Картинка»: рисует всегда инструмент Codex image_gen, так что выбирать можно только модели Codex — они командуют инструментом (пишут ему запрос и ведут запуск). Сам рисунок делает инструмент, не эта модель
+const IMAGE_DEFAULT_MODEL = 'gpt61-sol'
+const imageModelKey = (node: CNode) => { const own = String(node.data?.model ?? ''); return modelOptions.some((item) => item.key === own && !item.off && item.provider === 'codex') ? own : IMAGE_DEFAULT_MODEL }
+// Модель, которую нода показывает владельцу: у картинки — та, что реально поведёт Codex
+// Сколько картинок рисовать за один запуск: 1 (по умолчанию), 2 или 4
+const imageCount = (node: CNode) => [2, 4].includes(Number(node.data?.count)) ? Number(node.data?.count) : 1
+const shownModelKey = (node: CNode) => node.type === 'image' ? imageModelKey(node) : nodeModelKey(node)
 const nodeModelKey = (node: CNode) => { const own = String(node.data?.model ?? ''); return own && modelOptions.some((item) => item.key === own && !item.off) ? own : readSettings().models.ask }
 // Имя продукта для образцов направлений: поле «Name:» в документе Brief на входе ноды-источника (или отдельная подпись «Name» в старых досках); иначе не показываем
 // Выбранный леттеринг выше по цепочке: ближайшая нода логотипа (brandVisual: wordmark), вариант по её выбору
@@ -2061,8 +2075,14 @@ function canvasPackage(data: CanvasData, node: CNode) {
 
   const blocks: string[] = []
   const cards: Meta[] = []
+  // «Сохранить героя» у входов ноды «Картинка» (data.refModes: id входа → 'hero'); по умолчанию картинка — только стиль. Параллельно cards и generated
+  const heroInputs = node.type === 'image' && node.data?.refModes && typeof node.data.refModes === 'object' ? node.data.refModes as Record<string, string> : {}
+  const modeOf = (input: CNode): 'style' | 'hero' | 'similar' => { const picked = heroInputs[String(input.id)]; return picked === 'hero' || picked === 'similar' ? picked : 'style' }
+  const markOf = (input: CNode) => { const picked = modeOf(input); return picked === 'style' ? undefined : picked }
+  const cardModes: Array<'style' | 'hero' | 'similar'> = []
+  const generatedModes: Array<'style' | 'hero' | 'similar'> = []
   // Что лежит в контексте ноды — для показа в ней миниатюрами: материалы с картинкой, подписи, результаты других нод
-  const context: Array<{ kind: 'card' | 'text' | 'result' | 'group'; id?: string; image?: string; images?: string[]; label: string }> = []
+  const context: Array<{ kind: 'card' | 'text' | 'result' | 'group'; id?: string; image?: string; images?: string[]; label: string; nodeId?: string; mode?: 'hero' | 'similar' }> = []
   const assets: Meta[] = []
   // Экраны на входе: к их коду на запуске докладывается снимок, чтобы агент видел, что нарисовано, а не только читал разметку
   const screens: CNode[] = []
@@ -2074,7 +2094,7 @@ function canvasPackage(data: CanvasData, node: CNode) {
   for (const input of inputs) {
     if (input.type === 'card') {
       const ref = String(input.data?.ref ?? '')
-      if (ref && existsSync(metaPath(ref))) { const meta = readMeta(ref); cards.push(meta); blocks.push(materialBlockOf(meta, cards.length - 1, true)); context.push({ kind: 'card', id: meta.id, image: String(meta.image ?? '') || undefined, label: String(meta.title ?? '') }) }
+      if (ref && existsSync(metaPath(ref))) { const meta = readMeta(ref); cards.push(meta); cardModes.push(modeOf(input)); blocks.push(materialBlockOf(meta, cards.length - 1, true)); context.push({ kind: 'card', id: meta.id, image: String(meta.image ?? '') || undefined, label: String(meta.title ?? ''), nodeId: String(input.id), mode: markOf(input) }) }
     } else if (input.type === 'text') {
       const text = String(input.data?.text ?? '').trim()
       if (text) { blocks.push(`Подпись владельца на холсте${input.data?.title ? ` («${input.data.title}»)` : ''}: ${text}`); context.push({ kind: 'text', label: text.slice(0, 60) }) }
@@ -2106,7 +2126,7 @@ function canvasPackage(data: CanvasData, node: CNode) {
     } else if (input.type === 'group') {
       const members = groupMembers(input)
       // В строке входов каждый материал подборки — своя плитка (владелец хочет видеть материалы отдельными карточками)
-      for (const meta of members.slice(0, GROUP_LIMIT)) { cards.push(meta); blocks.push(materialBlockOf(meta, cards.length - 1, true)); context.push({ kind: 'card', id: meta.id, image: String(meta.image ?? '') || undefined, label: String(meta.title ?? '') }) }
+      for (const meta of members.slice(0, GROUP_LIMIT)) { cards.push(meta); cardModes.push(modeOf(input)); blocks.push(materialBlockOf(meta, cards.length - 1, true)); context.push({ kind: 'card', id: meta.id, image: String(meta.image ?? '') || undefined, label: String(meta.title ?? ''), nodeId: String(input.id), mode: markOf(input) }) }
       if (members.length > GROUP_LIMIT) blocks.push(`В «${input.data?.name ?? 'подборке'}» ещё ${members.length - GROUP_LIMIT} материалов не вошли: в запрос идут первые ${GROUP_LIMIT}.`)
     } else if (input.type === 'result') {
       const from = actionOf(data, input)
@@ -2128,7 +2148,7 @@ function canvasPackage(data: CanvasData, node: CNode) {
         const image = key && conceptAsset(items[choice], key)
         const file = image && onDisk(image)
         if (file && existsSync(file)) {
-          generated.push(file)
+          generated.push(file); generatedModes.push('style')
           context.push({ kind: 'result', image, label: `${input.data?.title ?? key} · selected` })
           if (node.type === 'screen' && key === 'Wordmark') {
             const name = assetName(assets.length)
@@ -2141,9 +2161,9 @@ function canvasPackage(data: CanvasData, node: CNode) {
     } else if (input.type === 'image') {
       const file = onDisk(input.data?.imageFile)
       if (file && existsSync(file)) {
-        generated.push(file)
+        generated.push(file); generatedModes.push(modeOf(input))
         blocks.push(`Картинка из ноды «${input.data?.title ?? 'без названия'}» приложена к запросу (${String(input.data?.imageFile).split('/').pop()})`)
-        context.push({ kind: 'result', label: String(input.data?.title ?? 'картинка') })
+        context.push({ kind: 'result', label: String(input.data?.title ?? 'картинка'), nodeId: String(input.id), mode: markOf(input) })
       }
     } else if (input.data?.result) {
       if (input.type === 'screen') screens.push(input)
@@ -2176,13 +2196,16 @@ function canvasPackage(data: CanvasData, node: CNode) {
     blocks.push(`Ассет страницы — утверждённая отдельная буква/знак доступна как assets.${name}. Передай её в mark у BookCover, Logo, Construction, LogoMisuse и Applications; не вырезай знак из вордмарка.`)
   }
   const instr = String(node.data?.instr ?? '').trim()
-  const modelKey = nodeModelKey(node)
+  // Своя модель картинки меняет запуск; без неё хеш остаётся прежним, старые ноды не становятся «устаревшими»
+  const modelKey = node.type === 'image' && node.data?.model ? imageModelKey(node) : nodeModelKey(node)
+  const heroKeys = Object.keys(heroInputs).filter((key) => heroInputs[key] === 'hero').sort()
+  const similarKeys = Object.keys(heroInputs).filter((key) => heroInputs[key] === 'similar').sort()
   // Умение из «Действий» (идея 72): его «как делать» подкладывается к инструкции; поправил умение — ноды с ним устаревают
   const skill = node.data?.actionId ? readActions().find((item) => item.id === node.data!.actionId) : undefined
   const how = skill?.how?.trim() ?? ''
   // Порядок входов задаёт расположение на доске, но сдвинуть ноду (или выровнять цепочку) — не повод считать результат устаревшим: в хеше порядок не учитывается
-  const hash = createHash('sha1').update(JSON.stringify([node.type, instr, how, modelKey, [...blocks].sort(), ...(node.type === 'screen' ? [SCREEN_VERSION, designSystemOf(node.data?.designSystem)] : [])])).digest('hex').slice(0, 16)
-  return { blocks, cards, assets, screens, context, images: [...sourceImages(cards, CANVAS_IMAGE_LIMIT, true), ...sourceImages(assets, CANVAS_ASSET_VIEW_LIMIT), ...generated.slice(0, 4)], instr, how, skill: skill?.name, hash, needsChoice, projectError }
+  const hash = createHash('sha1').update(JSON.stringify([node.type, instr, how, modelKey, [...blocks].sort(), ...(heroKeys.length ? [heroKeys] : []), ...(similarKeys.length ? [['similar', similarKeys]] : []), ...(node.type === 'screen' ? [SCREEN_VERSION, designSystemOf(node.data?.designSystem)] : [])])).digest('hex').slice(0, 16)
+  return { blocks, cards, assets, screens, context, images: [...sourceImages(cards, CANVAS_IMAGE_LIMIT, true), ...sourceImages(assets, CANVAS_ASSET_VIEW_LIMIT), ...generated.slice(0, 4)], heroImages: heroPositions(cards, cardModes, assets, generated, generatedModes), instr, how, skill: skill?.name, hash, needsChoice, projectError }
 }
 // Прикидка цены до запуска: вход — постоянная часть запроса плюс материалы; экран ещё и пишет страницу
 function canvasEstimate(node: CNode, pack: ReturnType<typeof canvasPackage>) {
@@ -2220,7 +2243,7 @@ function canvasView(id: string): CanvasData {
     const estimate = canvasEstimate(node, pack)
     const shownResult = activeData(node).result
     const items = node.data?.pick && shownResult ? splitItems(String(shownResult)).map((item) => item.slice(0, 2400)) : undefined
-    node.data = { ...node.data, items, ...(node.data?.pick ? { productName: productNameOf(data, String(node.id)) } : {}), context: pack.context, needsChoice: pack.needsChoice || undefined, stale: node.data?.status === 'ready' && node.data?.ranHash !== pack.hash, estimateK: estimate.tokensK, estimateMin: estimate.minutes, modelLabel: modelFor(nodeModelKey(node)).label, inputNames: canvasInputs(data, String(node.id)).map((input) => input.type === 'card' ? String(readMetaSafe(String(input.data?.ref ?? ''))?.title ?? 'материал') : input.type === 'text' ? 'подпись' : input.type === 'group' ? String(input.data?.name ?? 'подборка') : String(input.data?.title ?? 'нода')), inputRefs: canvasInputs(data, String(node.id)).map((input) => (input.type === 'card' ? String(input.data?.ref ?? '') : '')) }
+    node.data = { ...node.data, items, ...(node.data?.pick ? { productName: productNameOf(data, String(node.id)) } : {}), context: pack.context, needsChoice: pack.needsChoice || undefined, stale: node.data?.status === 'ready' && node.data?.ranHash !== pack.hash, estimateK: estimate.tokensK, estimateMin: estimate.minutes, modelLabel: modelFor(shownModelKey(node)).label, inputNames: canvasInputs(data, String(node.id)).map((input) => input.type === 'card' ? String(readMetaSafe(String(input.data?.ref ?? ''))?.title ?? 'материал') : input.type === 'text' ? 'подпись' : input.type === 'group' ? String(input.data?.name ?? 'подборка') : String(input.data?.title ?? 'нода')), inputRefs: canvasInputs(data, String(node.id)).map((input) => (input.type === 'card' ? String(input.data?.ref ?? '') : '')) }
   }
   // «Устарело» передаётся вниз по цепочке: вход устарел — результат ноды тоже держится на старом
   for (let pass = 0; pass < 6; pass++) {
@@ -2347,8 +2370,21 @@ function restoreRun(canvasId: string, nodeId: string, at: number) {
 const needsChoiceOf = (pack: { needsChoice: string }) => Boolean(pack.needsChoice)
 // Нода «Картинка»: Codex рисует инструментом image_gen и отвечает путём к PNG в своей изолированной папке (generated_images)
 function imagePrompt(pack: ReturnType<typeof canvasPackage>) {
+  const hero = pack.heroImages
+  const keep = hero.filter((item) => item.mode === 'hero')
+  const similar = hero.filter((item) => item.mode === 'similar')
+  const listOf = (items: typeof hero) => items.map((item) => `№${item.n}${item.label ? ` («${item.label}»)` : ''}`).join(', ')
+  // Без пометок «сохранить героя» — прежняя формулировка слово в слово: старые холсты работают как раньше
+  const references = hero.length
+    ? [
+      `Создай ОДНУ картинку инструментом генерации изображений (image_gen) по инструкции и входам ниже. Приложенные картинки — референсы приёма и стиля: не копируй их персонажей, композицию и фирменные цвета. Исключение — картинки, отмеченные ниже как «${keep.length ? 'герой' : 'похожий герой'}»${keep.length && similar.length ? ' и «похожий герой»' : ''}.`,
+      ...(keep.length ? [`СОХРАНИТЬ ГЕРОЯ — картинки ${listOf(keep)} (номер — порядок приложенных картинок): персонаж с них должен остаться узнаваемым — то же лицо и черты, пропорции, причёска, одежда, цвета и стиль рисовки. Можно менять позу, ракурс, сцену и окружение, как просит инструкция владельца. Остальные приложенные картинки — только стиль, персонажей с них не переноси.`] : []),
+      ...(similar.length ? [`ПОХОЖИЙ ГЕРОЙ — картинки ${listOf(similar)} (номер — порядок приложенных картинок) задают серию. Сделай нового персонажа из той же серии: сохрани пропорции, силуэт, выражение глаз, манеру линии, фактуру и общий характер палитры. Новый персонаж должен отличаться раскраской, деталями и конструкцией: не повторяй их расположение цветов, форму отдельных частей и узнаваемые приметы, чтобы не получилась копия. Имена, надписи, логотипы, печати и подписи авторов не переноси. Это другой робот, а не тот же самый.${keep.length ? '' : ' Остальные приложенные картинки — только стиль, персонажей с них не переноси.'} Если текст владельца просит иного, главнее текст владельца.`] : []),
+      'Если инструкция владельца ниже расходится с этими правилами, главнее инструкция владельца.',
+    ].join('\n')
+    : 'Создай ОДНУ картинку инструментом генерации изображений (image_gen) по инструкции и входам ниже. Приложенные картинки — референсы приёма и стиля: не копируй их персонажей, композицию и фирменные цвета.'
   return [
-    'Создай ОДНУ картинку инструментом генерации изображений (image_gen) по инструкции и входам ниже. Приложенные картинки — референсы приёма и стиля: не копируй их персонажей, композицию и фирменные цвета.',
+    references,
     'Сохрани результат и ответь ТОЛЬКО полным путём к PNG-файлу, без пояснений.',
     `Инструкция владельца: ${pack.instr || 'сделай по входам ниже'}`,
     '---',
@@ -2357,8 +2393,8 @@ function imagePrompt(pack: ReturnType<typeof canvasPackage>) {
     '---',
   ].join('\n')
 }
-async function generateImage(canvasId: string, nodeId: string, pack: ReturnType<typeof canvasPackage>, usage: Usage[], signal: AbortSignal, edit?: { edits: EditComment[]; current: string }, custom?: { prompt: string; images: string[] }) {
-  const out = await trackProvider('codex', runCodex({ kind: 'canvas', model: modelFor('gpt61-sol').id, prompt: custom?.prompt ?? (edit ? imageEditPrompt(pack, edit.edits) : imagePrompt(pack)), images: custom?.images ?? (edit ? [edit.current] : [...pack.images, ...screenShots(pack)]), cwd: isolated('canvas-image'), signal, track: usage, effort: 'low' }))
+async function generateImage(canvasId: string, nodeId: string, pack: ReturnType<typeof canvasPackage>, usage: Usage[], signal: AbortSignal, edit?: { edits: EditComment[]; current: string }, custom?: { prompt: string; images: string[] }, modelKey = IMAGE_DEFAULT_MODEL) {
+  const out = await trackProvider('codex', runCodex({ kind: 'canvas', model: modelFor(modelKey).id, prompt: custom?.prompt ?? (edit ? imageEditPrompt(pack, edit.edits) : imagePrompt(pack)), images: custom?.images ?? (edit ? [edit.current] : [...pack.images, ...screenShots(pack)]), cwd: isolated('canvas-image'), signal, track: usage, effort: 'low' }))
   const made = out.match(/\/[^\s"'`]+\.(?:png|jpe?g|webp)/gi)?.pop() ?? ''
   if (!made || !made.includes('/generated_images/') || !existsSync(made)) throw new Error(t('Codex не вернул файл картинки: ') + out.trim().slice(0, 200))
   const name = `gen-${nodeId.replace(/[^\w-]/g, '')}-${Date.now()}${extname(made).toLowerCase()}`
@@ -2468,14 +2504,27 @@ async function runCanvasNode(canvasId: string, nodeId: string, edit = false, red
       const monogramSource = !edit && node.data?.brandMonogram ? conceptWordmark(pack.blocks.join('\n')) : ''
       if (node.data?.brandMonogram && (!monogramSource || !existsSync(onDisk(monogramSource)))) throw new Error('Choose a lettering option before making its monogram')
       const monogram = monogramSource ? { prompt: `Use image_gen to isolate ONLY the first letter of the attached finished wordmark. Preserve its exact drawn silhouette, weight, internal cut and proportions. Remove every other letter and the white background completely. Output a black monogram on a fully transparent square PNG with a small even margin. Do not redraw, stylize, add a frame or invent a new sign. Reply ONLY with the full path to the PNG.`, images: [onDisk(monogramSource)] } : undefined
-      const imageFile = selectedWordmark || await generateImage(canvasId, nodeId, pack, usage, controller.signal, edit ? { edits, current: join(libraryDir, canvasId, String(before.imageFile).split('/').pop()!) } : undefined, monogram)
+      // Несколько вариантов (data.count 2 или 4): независимые запуски рядом; одна неудача не губит остальные. Главный — первый удавшийся
+      const many = !edit && !selectedWordmark && !monogram ? imageCount(node) : 1
+      let variants: string[] = []
+      let failed = 0
+      let imageFile: string
+      if (many > 1) {
+        const settled = await Promise.allSettled(Array.from({ length: many }, (_, at) => generateImage(canvasId, `${nodeId}-v${at + 1}`, pack, usage, controller.signal, undefined, undefined, imageModelKey(node))))
+        variants = settled.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : []))
+        failed = many - variants.length
+        if (!variants.length) throw (settled[0] as PromiseRejectedResult).reason
+        imageFile = variants[0]
+      } else {
+        imageFile = selectedWordmark || await generateImage(canvasId, nodeId, pack, usage, controller.signal, edit ? { edits, current: join(libraryDir, canvasId, String(before.imageFile).split('/').pop()!) } : undefined, monogram, imageModelKey(node))
+      }
       if (controller.signal.aborted) throw new Error(t('Запуск остановлен'))
       const past = (before.history ?? []) as Array<Record<string, unknown>>
-      const history = before.imageFile ? [...past, { result: before.result, imageFile: before.imageFile, ranAt: before.ranAt, ranHash: before.ranHash, usage: before.usage, ...(edit ? { edits } : {}) }].slice(-8) : past
+      const history = before.imageFile ? [...past, { result: before.result, imageFile: before.imageFile, ...(Array.isArray(before.variants) ? { variants: before.variants } : {}), ranAt: before.ranAt, ranHash: before.ranHash, usage: before.usage, ...(edit ? { edits } : {}) }].slice(-8) : past
       const imageAt = Date.now()
       const imageText = `Картинка · ${imageFile.split('/').pop()}`
       logRun(canvasId, node, imageAt, { result: imageText, imageFile })
-      patchCanvasNode(canvasId, nodeId, { status: 'ready', result: imageText, imageFile, screenSource: undefined, error: undefined, ranAt: imageAt, ranHash: pack.hash, usage, history, ...(edit ? { appliedEdits: edits.map((item) => item.id) } : {}) })
+      patchCanvasNode(canvasId, nodeId, { status: 'ready', result: imageText, imageFile, variants: variants.length > 1 ? variants : undefined, variantFailed: failed || undefined, screenSource: undefined, error: undefined, ranAt: imageAt, ranHash: pack.hash, usage, history, ...(edit ? { appliedEdits: edits.map((item) => item.id) } : {}) })
       return
     }
     // Один вариант списка заново: модель отдаёт только новый пункт, остальные остаются как были (дёшево и без риска испортить выбранный)
@@ -2721,8 +2770,8 @@ function restoreCanvasVersion(canvasId: string, nodeId: string, index: number) {
   const entry = history[index]
   if (!node || !entry) throw new Error(t('Такой версии нет'))
   const rest = history.filter((_, at) => at !== index)
-  const now = node.data?.result ? [...rest, { result: node.data.result, screenSource: node.data.screenSource, imageFile: node.data.imageFile, ranAt: node.data.ranAt, ranHash: node.data.ranHash, usage: node.data.usage }].slice(-8) : rest
-  patchCanvasNode(canvasId, nodeId, { status: 'ready', error: undefined, result: entry.result, screenSource: entry.screenSource, imageFile: entry.imageFile, ranAt: entry.ranAt, ranHash: entry.ranHash, usage: entry.usage, history: now })
+  const now = node.data?.result ? [...rest, { result: node.data.result, screenSource: node.data.screenSource, imageFile: node.data.imageFile, ...(Array.isArray(node.data.variants) ? { variants: node.data.variants } : {}), ranAt: node.data.ranAt, ranHash: node.data.ranHash, usage: node.data.usage }].slice(-8) : rest
+  patchCanvasNode(canvasId, nodeId, { status: 'ready', error: undefined, result: entry.result, screenSource: entry.screenSource, imageFile: entry.imageFile, variants: entry.variants, variantFailed: undefined, ranAt: entry.ranAt, ranHash: entry.ranHash, usage: entry.usage, history: now })
 }
 // «В библиотеку» для ноды «Картинка»: сгенерированный файл ложится образцом-картинкой (source.jpg), как вставка из буфера
 function canvasImageFromFile(canvasId: string, data: CanvasData, node: NonNullable<ReturnType<typeof canvasNode>>) {
@@ -2938,6 +2987,16 @@ const focusedOf = (meta: Meta) => {
 }
 // limit: сколько картинок видит модель; по умолчанию 6 (карточки, агент библиотеки), у нод холста — больше
 // covers: у нод холста картинку получают и ссылки со статьями (обложка страницы) — иначе мудборд из ссылок агент читает только текстом
+// Номера (с 1, в порядке приложения к запросу) и подписи картинок, помеченных «сохранить героя»: те же фильтры и порядок, что у images в canvasPackage
+function heroPositions(cards: Meta[], cardModes: string[], assets: Meta[], generated: string[], generatedModes: string[]) {
+  const usable = (meta: Meta) => (!meta.kind || (meta.kind !== 'canvas' && meta.kind !== 'note')) && Boolean(onDisk(meta.image)) && existsSync(onDisk(meta.image))
+  const picked = cards.map((meta, at) => ({ meta, mode: cardModes[at] })).filter((entry) => usable(entry.meta)).slice(0, CANVAS_IMAGE_LIMIT)
+  const assetCount = assets.filter((meta) => !meta.kind && usable(meta)).slice(0, CANVAS_ASSET_VIEW_LIMIT).length
+  const found: Array<{ n: number; label: string; mode: 'hero' | 'similar' }> = []
+  picked.forEach((entry, at) => { if (entry.mode === 'hero' || entry.mode === 'similar') found.push({ n: at + 1, label: String(entry.meta.title ?? ''), mode: entry.mode }) })
+  generated.slice(0, 4).forEach((file, at) => { if (generatedModes[at] === 'hero' || generatedModes[at] === 'similar') found.push({ n: picked.length + assetCount + at + 1, label: basename(file), mode: generatedModes[at] as 'hero' | 'similar' }) })
+  return found
+}
 const sourceImages = (items: Meta[], limit = 6, covers = false) => items.filter((item) => !item.kind || (covers && item.kind !== 'canvas' && item.kind !== 'note')).map((item) => onDisk(item.image)).filter((file): file is string => Boolean(file && existsSync(file))).slice(0, limit)
 
 // Полка = заметка (решение владельца 2026-09-26): окно полки — карточка этой заметки. Состав следует за полкой;
@@ -3927,7 +3986,15 @@ export function libraryPlugin(): Plugin {
                 const node = canvasNode(readCanvas(target), nodeId)
                 if (!node || !AGENT_TYPES.includes(String(node.type))) { res.statusCode = 404; return res.end(JSON.stringify({ error: t('Такой ноды нет') })) }
                 const pack = canvasPackage(readCanvas(target), node)
-                return res.end(JSON.stringify({ prompt: canvasPrompt(node, pack, target), images: [...pack.images, ...screenShots(pack)].map((file) => file.split('/').slice(-2).join('/')), model: modelFor(nodeModelKey(node)).label }))
+                // У картинки запрос другой: его собирает imagePrompt (правки по точкам — imageEditPrompt), и уходит он Codex-модели, не текстовой
+                const shownPrompt = node.type === 'image' ? imagePrompt(pack) : canvasPrompt(node, pack, target)
+                // Список приложенных картинок в том порядке, как их увидит модель: номер, режим (только стиль / герой / снимок экрана), миниатюра
+                const shots = screenShots(pack)
+                const toUrl = (file: string) => file.startsWith(libraryDir + sep) ? `/library/${file.slice(libraryDir.length + 1).split(sep).join('/')}` : ''
+                const attached = node.type === 'image'
+                  ? [...pack.images.map((file, at) => ({ file, mode: pack.heroImages.find((hero) => hero.n === at + 1)?.mode ?? 'style' })), ...shots.map((file) => ({ file, mode: 'screen' }))].map((item, at) => ({ n: at + 1, name: basename(item.file), mode: item.mode, url: toUrl(item.file) }))
+                  : undefined
+                return res.end(JSON.stringify({ prompt: shownPrompt, images: [...pack.images, ...shots].map((file) => file.split('/').slice(-2).join('/')), attached, count: node.type === 'image' ? imageCount(node) : undefined, model: modelFor(shownModelKey(node)).label }))
               }
               if (sub === 'stop') {
                 if (nodeId === 'all') { const plan = canvasPlans.get(target); if (plan) plan.cancelled = true; for (const [key, controller] of canvasRuns) if (key.startsWith(`${target}:`)) controller.abort() }
@@ -4011,6 +4078,14 @@ export function libraryPlugin(): Plugin {
               if (sub === 'activate') {
                 try { activateCanvasVersion(target, nodeId, Number(body.index)); return res.end(JSON.stringify({ ok: true })) }
                 catch (error) { res.statusCode = 400; return res.end(JSON.stringify({ error: (error as Error).message })) }
+              }
+              // Главный из нескольких вариантов картинки: дальше по цепочке идёт он, остальные остаются в variants
+              if (sub === 'variant') {
+                const node = canvasNode(readCanvas(target), nodeId)
+                const file = String(body.file ?? '')
+                if (!node || !Array.isArray(node.data?.variants) || !node.data.variants.includes(file)) { res.statusCode = 400; return res.end(JSON.stringify({ error: t('Такого варианта нет') })) }
+                patchCanvasNode(target, nodeId, { imageFile: file, result: `Картинка · ${file.split('/').pop()}` })
+                return res.end(JSON.stringify({ ok: true }))
               }
               if (sub === 'restore') {
                 try { restoreCanvasVersion(target, nodeId, Number(body.index)); return res.end(JSON.stringify({ ok: true })) }

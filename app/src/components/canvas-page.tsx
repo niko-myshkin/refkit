@@ -66,7 +66,9 @@ const SPOT_ICON: Record<string, React.ComponentType> = { agent: Bot, screen: Pan
 const sizeOf = (node: Node) => ({ w: node.width ?? (node.measured?.width ?? cardWidth), h: node.height ?? (node.measured?.height ?? 150) })
 // Что уходит на сервер: только данные узла, без служебных полей React Flow (выделение, замеры, перетаскивание)
 const isGhost = (node: Node) => (node.data as { ghost?: boolean } | undefined)?.ghost === true
-const plain = (node: Node) => ({ id: node.id, type: node.type, position: node.position, width: node.width ?? node.measured?.width, height: node.height ?? node.measured?.height, zIndex: node.zIndex, data: stripDerived(node.type, { ...node.data, fresh: undefined }) })
+// Замер меньше 20 px — это схлопнутая нода (карточка без размера), а не её настоящий размер: в файл его не пишем
+const measuredSize = (value?: number) => value && value >= 20 ? value : undefined
+const plain = (node: Node) => ({ id: node.id, type: node.type, position: node.position, width: node.width ?? measuredSize(node.measured?.width), height: node.height ?? measuredSize(node.measured?.height), zIndex: node.zIndex, data: stripDerived(node.type, { ...node.data, fresh: undefined }) })
 // Стрелка хранит свой тип (grill-canvas-arrows.md); у связи-данных тип не пишется — вид задаётся при показе
 const plainEdge = (edge: Edge) => ({ id: edge.id, source: edge.source, target: edge.target, ...(isArrow(edge) ? { type: 'arrow' } : {}) })
 
@@ -165,7 +167,7 @@ function Board(props: Props) {
   useEffect(() => { void library.settings().then(setModelList).catch(() => {}) }, [])
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [frameView, setFrameView] = useState<{ id: string; title: string; members: Array<{ id: string; title: string; image?: string; node?: boolean }> } | null>(null)
-  const [promptView, setPromptView] = useState<{ title: string; prompt: string; images: string[]; model: string } | null>(null)
+  const [promptView, setPromptView] = useState<{ title: string; prompt: string; images: string[]; attached?: Array<{ n: number; name: string; mode: 'style' | 'hero' | 'similar' | 'screen'; url: string }>; count?: number; model: string } | null>(null)
   // Стартовые умения добавляем один раз за сессию: два параллельных вызова (двойной монтаж) иначе создали бы дубли
   useEffect(() => {
     seeding ??= (async () => {
@@ -632,6 +634,7 @@ function Board(props: Props) {
   }
   const stopAll = () => { void library.stopCanvasNode(id, 'all').then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch(() => {}) }
   const stopNode = (nodeId: string) => { void library.stopCanvasNode(id, nodeId).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch(() => {}) }
+  const pickVariant = (nodeId: string, file: string) => { void saveNow().then(() => library.pickCanvasVariant(id, nodeId, file)).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch(() => notify(t('Не удалось выбрать вариант'))) }
   const restoreVersion = (nodeId: string, index: number) => { void library.restoreCanvasVersion(id, nodeId, index).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch(() => notify(t('Не удалось вернуть версию'))) }
   const nodeContent = (nodeId: string) => {
     const node = nodesRef.current.find((item) => item.id === nodeId)
@@ -761,7 +764,7 @@ function Board(props: Props) {
       } catch { notify(t('Не удалось показать запрос')) }
     })()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const env = useMemo<Env>(() => ({ expandedId, collapse: () => { setExpandedId(null); setTool('select') }, editText: (nodeId, from, to) => { void saveNow().then(() => library.editCanvasText(id, nodeId, from, to)).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch((error) => notify((error as Error).message)) }, toggleComment: () => setTool(tool === 'comment' ? 'select' : 'comment'), fitHeight, downloadPdf: (nodeId) => void downloadPdf(nodeId), copyImage, runAfter: (nodeId) => void runAfter(nodeId), refine: (nodeId, text) => void refine(nodeId, text), activate: (nodeId, index) => activate(nodeId, index), redoItem: (choiceId, index) => void redoItem(choiceId, index), commenting: tool === 'comment', apply: (nodeId) => void applyEdits(nodeId), items: byId, open: onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, models: modelList?.models ?? [], defaultModel: modelList?.models.find((model) => model.key === modelList.assigned.ask)?.label ?? '', expand: expandNode, copyForAgent, multi, addInput: (nodeId) => { const node = nodesRef.current.find((item) => item.id === nodeId); if (node) setSpot({ to: nodeId, at: { x: node.position.x - 180, y: node.position.y + (node.measured?.height ?? 320) / 2 } }) }, placeCard, removeFromGroup: (groupId, itemId) => removeFromGroupRef.current(groupId, itemId), ungroup: (listId) => ungroupRef.current(listId), toggleList: (listId) => toggleListRef.current(listId), addToFolder: (folderId) => onAddToFolder?.(folderId), run: (nodeId) => void runNode(nodeId), runFrom: (nodeId) => void runPlan('downstream', nodeId), runAll: () => void runPlan('all'), stop: stopNode, save: saveNode, download: downloadScreen, restore: restoreVersion, setKind: (nodeId, kind) => { mark(); setNodes((list) => list.map((node) => node.id === nodeId ? { ...node, type: kind, data: kind === 'screen' ? { designSystem: 'fluid', ...node.data, ...((node.data as { instr?: string }).instr ? {} : { instr: SCREEN_INSTR }) } : node.data } : node)) }, actions, manage: () => { flush(); onManageActions?.() } }), [byId, onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, actions, onManageActions, modelList, multi, tool, expandedId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const env = useMemo<Env>(() => ({ expandedId, collapse: () => { setExpandedId(null); setTool('select') }, editText: (nodeId, from, to) => { void saveNow().then(() => library.editCanvasText(id, nodeId, from, to)).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch((error) => notify((error as Error).message)) }, toggleComment: () => setTool(tool === 'comment' ? 'select' : 'comment'), fitHeight, downloadPdf: (nodeId) => void downloadPdf(nodeId), copyImage, runAfter: (nodeId) => void runAfter(nodeId), refine: (nodeId, text) => void refine(nodeId, text), activate: (nodeId, index) => activate(nodeId, index), redoItem: (choiceId, index) => void redoItem(choiceId, index), commenting: tool === 'comment', apply: (nodeId) => void applyEdits(nodeId), items: byId, open: onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, models: modelList?.models ?? [], defaultModel: modelList?.models.find((model) => model.key === modelList.assigned.ask)?.label ?? '', imageDefaultModel: modelList?.models.find((model) => model.key === 'gpt61-sol')?.label ?? '', expand: expandNode, copyForAgent, multi, addInput: (nodeId) => { const node = nodesRef.current.find((item) => item.id === nodeId); if (node) setSpot({ to: nodeId, at: { x: node.position.x - 180, y: node.position.y + (node.measured?.height ?? 320) / 2 } }) }, placeCard, removeFromGroup: (groupId, itemId) => removeFromGroupRef.current(groupId, itemId), ungroup: (listId) => ungroupRef.current(listId), toggleList: (listId) => toggleListRef.current(listId), addToFolder: (folderId) => onAddToFolder?.(folderId), run: (nodeId) => void runNode(nodeId), runFrom: (nodeId) => void runPlan('downstream', nodeId), runAll: () => void runPlan('all'), stop: stopNode, save: saveNode, download: downloadScreen, restore: restoreVersion, pickVariant, setKind: (nodeId, kind) => { mark(); setNodes((list) => list.map((node) => node.id === nodeId ? { ...node, type: kind, data: kind === 'screen' ? { designSystem: 'fluid', ...node.data, ...((node.data as { instr?: string }).instr ? {} : { instr: SCREEN_INSTR }) } : node.data } : node)) }, actions, manage: () => { flush(); onManageActions?.() } }), [byId, onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, actions, onManageActions, modelList, multi, tool, expandedId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = (node: Omit<Node, 'id'>) => { mark(); setNodes((list) => [...list.map((item) => ({ ...item, selected: false })), { ...node, id: `n-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, selected: true } as Node]) }
   // Бросить материал на ноду-папку: он переезжает в эту папку (как «Переместить в…» в библиотеке). Работает и для карточки на холсте, и для материала с полки
@@ -1301,8 +1304,19 @@ function Board(props: Props) {
           <DialogContent className="max-h-[85vh] overflow-hidden sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>{t('Запрос ноды «{title}»', { title: promptView?.title ?? '' })}</DialogTitle>
-              <DialogDescription>{t('Это уходит модели ({model})', { model: promptView?.model ?? '' })}{promptView?.images.length ? t('; картинки: {list}', { list: promptView.images.join(', ') }) : ''}{t('. Запрос меняется вместе с инструкцией и входами.')}</DialogDescription>
+              <DialogDescription>{t('Это уходит модели ({model})', { model: promptView?.model ?? '' })}{!promptView?.attached && promptView?.images.length ? t('; картинки: {list}', { list: promptView.images.join(', ') }) : ''}{t('. Запрос меняется вместе с инструкцией и входами.')}{(promptView?.count ?? 1) > 1 ? ' ' + t('Уйдёт {n} таких запросов, по одному на вариант.', { n: promptView!.count }) : ''}</DialogDescription>
             </DialogHeader>
+            {Boolean(promptView?.attached?.length) && (
+              <ol className="flex flex-wrap gap-2" aria-label={t('Приложенные картинки')}>
+                {promptView!.attached!.map((item) => (
+                  <li key={item.n} className="flex items-center gap-2 rounded-lg border border-border/60 py-1 pr-2.5 pl-1 text-xs">
+                    {item.url ? <img src={item.url} alt="" className="size-8 rounded-md object-cover" /> : <span className="size-8 rounded-md bg-muted" />}
+                    <span className="tabular-nums text-muted-foreground">№{item.n}</span>
+                    <span>{item.mode === 'hero' ? t('сохранить героя') : item.mode === 'similar' ? t('похожий герой') : item.mode === 'screen' ? t('снимок экрана') : t('только стиль')}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
             <div className="min-h-0 overflow-auto">
               <CodeBlock code={promptView?.prompt ?? ''} language="markdown" className="[&_code]:whitespace-pre-wrap [&_pre]:whitespace-pre-wrap"><div className="flex justify-end p-1"><CodeBlockCopyButton /></div></CodeBlock>
             </div>

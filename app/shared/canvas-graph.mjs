@@ -61,7 +61,7 @@ export function arrowsAmong(data, nodes) {
 
 // Версии результата: хронологически history[0…n-1] и текущий (последний) запуск. activeAt — какую версию читают соседи по цепочке; без него (или
 // указывает на последнюю) — последний запуск. Так стрелки версий на ноде и есть «сделать текущей»: показанная версия — та, что идёт дальше
-export const ACTIVE_FIELDS = ['result', 'screenSource', 'imageFile', 'ranAt', 'ranHash', 'usage']
+export const ACTIVE_FIELDS = ['result', 'screenSource', 'imageFile', 'variants', 'ranAt', 'ranHash', 'usage']
 export function activeData(node) {
   const data = node.data ?? {}
   const history = data.history
@@ -140,6 +140,22 @@ const sizeOf = (op) => ({
   ...(Number.isFinite(op.height) ? { height: clampSize(op.height, 20, 2000) } : {}),
 })
 const validPosition = (position) => position && Number.isFinite(position.x) && Number.isFinite(position.y)
+// Карточка без размера схлопывается в точку (React Flow измеряет 2×2 и холст это сохраняет): агент размер часто не задаёт — берём как у ручных карточек
+const DEFAULT_SIZE = { card: { width: 260, height: 170 } }
+// Новая нода не ложится поверх соседей: сдвигаем вниз под того, кого задели. Рамку задеваем только если нода не целиком внутри неё. Ноды без размера не считаем
+const sizedBox = (node) => Number.isFinite(node.width) && Number.isFinite(node.height) ? { x: node.position.x, y: node.position.y, w: node.width, h: node.height } : null
+const touches = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const within = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h
+function freePosition(nodes, position, width, height) {
+  let y = position.y
+  for (let step = 0; step < 60; step += 1) {
+    const me = { x: position.x, y, w: width, h: height }
+    const blocker = nodes.map((node) => ({ node, box: sizedBox(node) })).find(({ node, box }) => box && touches(me, box) && !(node.type === 'frame' && within(me, box)))
+    if (!blocker) break
+    y = blocker.box.y + blocker.box.h + 40
+  }
+  return { x: position.x, y }
+}
 export function applyOps(data, ops) {
   const next = { ...data, nodes: data.nodes.map((node) => ({ ...node, data: { ...node.data } })), edges: data.edges.map((edge) => ({ ...edge })) }
   let counter = 0
@@ -152,7 +168,9 @@ export function applyOps(data, ops) {
       const id = op.id ?? newId(op.type)
       if (canvasNode(next, id)) return { data, error: `${at}: node "${id}" already exists` }
       const def = nodeDef(op.type)
-      next.nodes.push({ id, type: op.type, position: op.position ?? { x: 0, y: 0 }, ...sizeOf(op), data: stripDerived(op.type, op.data ?? (def.runnable ? { title: def.label, instr: '' } : {})) })
+      const size = { ...DEFAULT_SIZE[op.type], ...sizeOf(op) }
+      const position = op.position ? freePosition(next.nodes, op.position, size.width ?? 320, size.height ?? 200) : { x: 0, y: 0 }
+      next.nodes.push({ id, type: op.type, position, ...size, data: stripDerived(op.type, op.data ?? (def.runnable ? { title: def.label, instr: '' } : {})) })
     } else if (op.op === 'update_node') {
       const node = canvasNode(next, op.id)
       if (!node) return { data, error: `${at}: no node "${op.id}"` }
