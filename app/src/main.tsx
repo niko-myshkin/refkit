@@ -19,7 +19,7 @@ createRoot(document.getElementById('root')!).render(
     <MotionConfig reducedMotion="user">
       {thumbId ? <ThumbPage id={thumbId} /> : <App />}
       {/* Песочница на сайте: одна тихая строка, что это демо и куда идти за настоящим */}
-      {SANDBOX && !thumbId && <p className="pointer-events-auto fixed right-4 bottom-4 z-50 rounded-full bg-card/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm ring-1 ring-foreground/10 backdrop-blur">Demo · edits stay in this tab, runs replay recorded results · <a className="text-foreground underline-offset-2 hover:underline" href="https://github.com/niko-myshkin/refkit" target="_blank" rel="noreferrer">Get Refkit</a></p>}
+      {SANDBOX && !thumbId && <p className="pointer-events-auto fixed right-4 bottom-4 z-50 rounded-full bg-card/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm ring-1 ring-foreground/10 backdrop-blur">Demo<span className="max-lg:hidden"> · edits stay in this tab, runs replay recorded results</span> · <a className="text-foreground underline-offset-2 hover:underline" href="https://github.com/niko-myshkin/refkit" target="_blank" rel="noreferrer">Get Refkit</a></p>}
     </MotionConfig>
   </StrictMode>,
 )

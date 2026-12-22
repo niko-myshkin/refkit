@@ -8,7 +8,8 @@ import { extname, join, normalize } from 'node:path'
 import { withChrome } from './cdp.mjs'
 
 const args = process.argv.slice(2)
-const root = args.find((a) => !a.startsWith('--') && a !== args[args.indexOf('--shots') + 1])
+const shotsAt = args.indexOf('--shots')
+const root = args.find((a, i) => !a.startsWith('--') && !(shotsAt >= 0 && i === shotsAt + 1))
 const shotsDir = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null
 if (!root || !existsSync(join(root, 'refkit/app/index.html'))) { console.error('Укажи папку, где лежит refkit/app/index.html'); process.exit(2) }
 if (shotsDir) mkdirSync(shotsDir, { recursive: true })
@@ -35,8 +36,9 @@ const probe = `(() => {
   const bar = r(document.querySelector('[role=toolbar][aria-label=Actions]'))
   const agent = r(document.querySelector('[data-agent-panel], aside[aria-label="Library agent"]'))
   const side = r(document.querySelector('[data-slot=sidebar-container]'))
+  const pill = r([...document.querySelectorAll('p.fixed')].find((p) => p.textContent.startsWith('Demo')))
   const bad = performance.getEntriesByType('resource').filter((e) => e.responseStatus >= 400).map((e) => e.responseStatus + ' ' + e.name.replace(location.origin, ''))
-  return { bar, agent, side, hitAgent: hit(bar, agent), hitSide: hit(bar, side), offscreen: bar ? bar.l < 0 || bar.r > innerWidth : false, errors: window.__errs || [], bad }
+  return { bar, agent, side, hitAgent: hit(bar, agent), hitSide: hit(bar, side), hitPill: hit(bar, pill), offscreen: bar ? bar.l < 0 || bar.r > innerWidth : false, errors: window.__errs || [], bad }
 })()`
 
 await withChrome(async (page) => {
@@ -57,6 +59,7 @@ await withChrome(async (page) => {
     if (agent && !result.agent) problems.push('панель агента не открылась')
     if (result.hitAgent) problems.push('нижняя панель наезжает на панель агента')
     if (result.hitSide) problems.push('нижняя панель наезжает на боковую')
+    if (result.hitPill) problems.push('нижняя панель наезжает на плашку «Demo»')
     if (result.offscreen) problems.push('нижняя панель вышла за экран')
     for (const message of result.errors) problems.push('консоль: ' + message)
     for (const message of result.bad) problems.push('запрос: ' + message)
