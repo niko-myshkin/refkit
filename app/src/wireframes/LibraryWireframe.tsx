@@ -29,6 +29,7 @@ import { PaperNote } from '@/components/paper-note'
 import { Tilt } from '@/components/tilt'
 import { CreateTile } from '@/components/create-tile'
 import { SpaceGlyph, SpaceTile } from '@/components/space-tile'
+import { FolderPreviewTile, type PreviewItem } from '@/components/folder-preview'
 import { tileSurface } from '@/components/tile'
 import { IconDialog } from '@/components/icon-dialog'
 import type { CardComment } from '@/components/comment-feed'
@@ -1123,6 +1124,15 @@ function LibraryWireframe() {
   // «Разобрать» во «Входящих»: вся очередь неразобранного, не только пачка. За раз — самые новые inboxBatchSize карточек,
   // чтобы список правок можно было просмотреть; разобрал — кнопка предложит следующие
   const inboxBatchSize = 40
+  // Превью папки: три последних материала, включая вложенные папки (новые сверху)
+  const latestIn = (folderId: string): PreviewItem[] => {
+    const ids = new Set<string>([folderId]); let grew = true
+    while (grew) { grew = false; for (const item of folders) if (item.parent && ids.has(item.parent) && !ids.has(item.id)) { ids.add(item.id); grew = true } }
+    const own = references.filter((reference) => ids.has(placeOf(reference) ?? '') && !reference.fetching).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    // Сначала материалы с обложкой (картинка, холст): лист заметки с мелким текстом на плитке читается плохо; заметки идут, только если обложек не хватает
+    return [...own.filter((reference) => reference.image || reference.kind === 'canvas'), ...own.filter((reference) => !reference.image && reference.kind !== 'canvas')].slice(0, 3)
+      .map((reference) => ({ id: reference.id, title: reference.title, image: reference.image, ratio: reference.ratio, kind: reference.kind, updatedAt: reference.updatedAt, thumbAt: reference.thumbAt, canvasBoxes: reference.canvasBoxes }))
+  }
   const inboxQueue = useMemo(() => references.filter((reference) => placeOf(reference) === inboxId).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)), [references, inboxId])
   const sortInbox = () => {
     const part = inboxQueue.slice(0, inboxBatchSize)
@@ -1406,7 +1416,7 @@ function LibraryWireframe() {
             {currentFolder && <BoardHeader name={currentFolder.name} description={currentFolder.description} locked={currentFolder.inbox} action={currentFolder.inbox && inboxQueue.length > 0 ? <Button variant="glass" size="sm" onClick={sortInbox}>{inboxQueue.length > inboxBatchSize ? t('Разобрать {inboxBatchSize} из {n}', { inboxBatchSize, n: inboxQueue.length }) : t('Разобрать')}</Button> : undefined}
               onSuggest={() => library.suggestFolderName(currentFolder.id)} onRename={(to) => renameFolder(currentFolder.id, to)} onDescribe={(text) => void library.updateFolder(currentFolder.id, { description: text }).then(setFolders)} />}
             {/* Вложенные папки — плитками над материалами, как у Fabric; на странице «Папки» — папки верхнего уровня */}
-            {(foldersPage || folders.some((item) => item.parent === currentFolder?.id && currentFolder)) && <FolderTiles view={foldersView} folders={folders.filter((item) => item.parent === (currentFolder?.id ?? undefined))} menu={folderMenu} onOpen={(id) => openFolder(id)} onCreate={() => void createFolder(currentFolder?.id)} pins={foldersPage && pinned.length ? pinned.length : undefined} onPins={() => { openFolder(null); setFoldersPage(false); setBoard(shelfName) }} />}
+            {(foldersPage || folders.some((item) => item.parent === currentFolder?.id && currentFolder)) && <FolderTiles view={foldersView} latest={latestIn} folders={folders.filter((item) => item.parent === (currentFolder?.id ?? undefined))} menu={folderMenu} onOpen={(id) => openFolder(id)} onCreate={() => void createFolder(currentFolder?.id)} pins={foldersPage && pinned.length ? pinned.length : undefined} onPins={() => { openFolder(null); setFoldersPage(false); setBoard(shelfName) }} />}
           </div>
           {/* Счётчик не показываем, но экранный диктор его читает после каждого фильтра */}
           <span className="sr-only" aria-live="polite">{filtered.length} {plural(filtered.length)}</span>
@@ -2036,8 +2046,8 @@ function FolderDrag({ id, disabled, children }: { id: string; disabled: boolean;
   return <div ref={setNodeRef} {...listeners} className={cn('grid transition-opacity duration-200', isDragging && 'opacity-30')}>{children}</div>
 }
 
-function FolderTiles({ folders, onOpen, onCreate, pins, onPins, menu, view = 'grid' }: {
-  view?: 'grid' | 'list'
+function FolderTiles({ folders, onOpen, onCreate, pins, onPins, menu, view = 'grid', latest }: {
+  view?: 'grid' | 'list'; latest?: (folderId: string) => PreviewItem[]
   folders: FolderItem[]; onOpen: (id: string) => void; onCreate: () => void
   pins?: number; onPins: () => void
   menu: (item: FolderItem) => ReactNode // правый клик по space — его действия
@@ -2051,7 +2061,10 @@ function FolderTiles({ folders, onOpen, onCreate, pins, onPins, menu, view = 'gr
         <span className="min-w-0 flex-1 truncate">{name}</span>
       </button>
     ) : (
-      <SpaceTile key={key} buttonRef={ref} glyph={glyph} name={name} over={over} onClick={onClick} className="hover:bg-muted/60" />
+      // Папка с материалами показывает стопку последних; пустая — иконка или эмодзи, как раньше
+      folders.find((item) => item.id === key) && latest?.(key).length
+        ? <FolderPreviewTile key={key} buttonRef={ref} name={name} items={latest(key)} over={over} onClick={onClick} className="hover:bg-muted/60" />
+        : <SpaceTile key={key} buttonRef={ref} glyph={glyph} name={name} over={over} onClick={onClick} className="hover:bg-muted/60" />
     )
     const folder = folders.find((item) => item.id === key)
     const tileNode = drop ? <DropTarget key={key} id={drop}>{(over, ref) => body(over, ref)}</DropTarget> : body(false)
