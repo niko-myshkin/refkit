@@ -57,6 +57,8 @@ type Props = {
   onBoxes: (boxes: Array<{ x: number; y: number; w: number; h: number; k: string }>) => void
   // ⌘V: файл или ссылка из буфера — в библиотеку (во «Входящие») и карточкой на доску; возвращает id новых материалов
   onAddMaterial?: (input: { files?: File[]; link?: string }) => Promise<string[]>
+  // Холст принёс карточку, материала которой нет в списке: попросить родителя перечитать библиотеку
+  onMissingItems?: () => void
 }
 
 const CLIP_MARK = 'refkit-canvas-nodes'
@@ -406,6 +408,15 @@ function Board(props: Props) {
   // На телефоне и планшете палец двигает доску, а не тянет рамку выделения
   const coarse = useMemo(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, [])
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
+  // Карточку мог добавить агент или другое окно уже после загрузки библиотеки: один раз на каждый неизвестный материал перечитываем список. Если его правда нет, повторять не будем.
+  const askedFor = useRef(new Set<string>())
+  useEffect(() => {
+    if (!props.onMissingItems || items.length === 0) return
+    const missing = nodes.filter((node) => node.type === 'card').map((node) => String((node.data as { ref?: string }).ref ?? '')).filter((ref) => ref && !byId.has(ref) && !askedFor.current.has(ref))
+    if (!missing.length) return
+    for (const ref of missing) askedFor.current.add(ref)
+    props.onMissingItems()
+  }, [nodes, byId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setName(title) }, [title])
   // Узлы промеряются уже после первого кадра — подгоняем вид ещё раз, когда доска загрузилась и они отрисованы
