@@ -49,7 +49,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ContextMenu, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { collectionsOf, collectionsOfType, tagsByMeaning, defaultCollections, type Collection, type TypeId } from '@/lib/collections'
 import { REPLAY } from '@/components/canvas/replay'
-import { firstThought, type SpeechHit, isMaterial, library, probe, shelfName, type Action, type AgentProgress, type Board, type Folder as FolderItem, type Depth, type Digest, type Estimate, type Kind, type ModelSettings, type Turn, type Usage } from '@/lib/library'
+import { SANDBOX, firstThought, type SpeechHit, isMaterial, library, probe, shelfName, type Action, type AgentProgress, type Board, type Folder as FolderItem, type Depth, type Digest, type Estimate, type Kind, type ModelSettings, type Turn, type Usage } from '@/lib/library'
 import './library.css'
 import { FilterBar } from '@/components/filter-bar'
 import { ActionsPage } from '@/components/actions-page'
@@ -1782,7 +1782,7 @@ const sourceHost = (source: string) => {
 function SourceBadge({ source, fallback: Fallback }: { source: string; fallback?: LucideIcon }) {
   const host = sourceHost(source)
   const [failed, setFailed] = useState(false)
-  if (host && !failed) return (
+  if (host && !SANDBOX && !failed) return (
     <span aria-hidden className="pointer-events-none absolute left-2 top-2 grid size-8 place-items-center glass-lite rounded-control border opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
       <img src={`/api/library/favicon?host=${host}`} alt="" className="size-5 rounded-[4px] object-contain" onError={() => setFailed(true)} />
     </span>
