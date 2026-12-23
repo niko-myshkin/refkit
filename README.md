@@ -64,7 +64,7 @@ cd refkit/app
 npm install
 npm run dev
 ```
-Open http://localhost:5173. You'll see the demo library (`library/`), so there is something to look at right away. To keep your own materials in a separate folder:
+Open http://localhost:5173. You'll see the demo library (`library/`), so there is something to look at right away. The interface is in English; `VITE_LANG=ru npm run dev` switches it to Russian. To keep your own materials in a separate folder:
 ```bash
 REFKIT_LIBRARY=~/RefkitLibrary npm run dev
 ```
