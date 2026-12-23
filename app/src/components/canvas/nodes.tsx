@@ -83,8 +83,11 @@ export function FrameArcs({ id, selected }: { id: string; selected?: boolean }) 
     const down = (event: KeyboardEvent) => { if (event.key === 'Shift') set(true) }
     const up = (event: KeyboardEvent) => { if (event.key === 'Shift') set(false) }
     const off = () => set(false)
+    // Shift, зажатый до выделения рамки или до фокуса окна, keydown уже не пришлёт: подхватываем его из самого указателя
+    const pointer = (event: PointerEvent) => { if (event.shiftKey !== shiftNow.current) set(event.shiftKey) }
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', off)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', off); shiftNow.current = false }
+    window.addEventListener('pointerdown', pointer, true); window.addEventListener('pointermove', pointer, true)
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', off); window.removeEventListener('pointerdown', pointer, true); window.removeEventListener('pointermove', pointer, true); shiftNow.current = false }
   }, [selected])
   if (!selected) return null
   return (
