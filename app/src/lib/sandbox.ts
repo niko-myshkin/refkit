@@ -155,7 +155,7 @@ export async function callSandbox<T>(path: string, method: string, body?: unknow
   if (key.match(/^\/ref-[^/]+\/open$/)) return { ok: true } as T
   if (key === '/canvas' && method === 'POST') {
     const id = `ref-${Date.now()}`
-    const meta = { id, kind: 'canvas', title: String(input.title ?? 'New canvas'), addedAt: Date.now(), via: 'hand' }
+    const meta = { id, kind: 'canvas', title: String(input.title ?? 'New canvas'), tags: [], addedAt: Date.now(), via: 'hand' }
     store![''] = [meta, ...items()]
     store![`/canvas/${id}`] = { nodes: [], edges: [] }
     return clone(meta) as T
