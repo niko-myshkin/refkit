@@ -118,11 +118,29 @@ export const depths = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 type Depth = typeof depths[number]
 type Settings = { models: Record<Action, string>; depth: Depth }
 const settingsFile = join(libraryDir, 'settings.json')
+const cliCache = new Map<string, { at: number; ok: boolean }>()
+export function cliInstalled(name: 'claude' | 'codex') {
+  const hit = cliCache.get(name)
+  if (hit && Date.now() - hit.at < 30_000) return hit.ok
+  const ok = spawnSync(process.platform === 'win32' ? 'where' : 'which', [name], { stdio: 'ignore' }).status === 0
+  cliCache.set(name, { at: Date.now(), ok })
+  return ok
+}
 function readSettings(): Settings {
   const raw = existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, 'utf8')) : {}
   // Старый формат { model } — одна модель на выжимку и просьбы
   const fallback = typeof raw.model === 'string' ? raw.model : 'claude-haiku'
-  return { models: { sort: 'claude-haiku', digest: fallback, ask: fallback, ...raw.models }, depth: depths.includes(raw.depth) ? raw.depth : 'medium' }
+  const models = { sort: 'claude-haiku', digest: fallback, ask: fallback, ...raw.models } as Record<Action, string>
+  // Выбранная модель принадлежит агенту, которого нет в PATH (демо-библиотека просит Codex, а стоит только Claude Code): запуск упал бы.
+  // Подставляем модель установленного агента; файл настроек не трогаем, выбор человека остаётся как был
+  const have = { claude: cliInstalled('claude'), codex: cliInstalled('codex') }
+  for (const action of actions) {
+    const picked = modelOptions.find((item) => item.key === models[action])
+    const provider = picked?.provider ?? 'claude'
+    if (have[provider] || (!have.claude && !have.codex)) continue
+    models[action] = provider === 'codex' ? 'claude-haiku' : 'gpt61-sol'
+  }
+  return { models, depth: depths.includes(raw.depth) ? raw.depth : 'medium' }
 }
 const writeSettings = (settings: Settings) => writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n')
 type ModelRun = { modelKey?: string; kind: string; prompt: string; images: string[]; cwd: string; web?: boolean; schema?: object; track?: Usage[]; signal?: AbortSignal; onProgress?: (progress: Progress) => void; steps?: Steps }

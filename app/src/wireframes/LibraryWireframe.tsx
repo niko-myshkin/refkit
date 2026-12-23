@@ -63,6 +63,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Ellipsis as TagMoreIcon, Pencil as TagRenameIcon, Tag as TagIcon, Folder as FolderRowIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { queryStems, stem } from '@/lib/stem.mjs'
+import { sourceHost } from '@/lib/source-host'
 
 type Stage = 'new' | 'analyzed' | 'ready' | 'used'
 type Format = 'image' | 'video'
@@ -1783,12 +1784,6 @@ function PageDrag({ id, children }: { id: string; children: ReactNode }) {
 // Значок в левом верхнем углу плитки: фавиконка сайта-источника (сервер находит и хранит, /api/library/favicon) или,
 // без ссылки и фавиконки, иконка типа — оба на одной тёмной подложке, 32 px (владелец 2026-10-03); показываются только при наведении (владелец 2026-10-29):
 // тип уже подписан под плиткой, значок на кадре дублировал его
-const sourceHost = (source: string) => {
-  if (!/^https?:\/\//.test(source)) return ''
-  const host = new URL(source).hostname.replace(/^(www|m)\./, '')
-  if (/^(localhost|127\.0\.0\.1)$/.test(host)) return ''
-  return host === 'youtu.be' ? 'youtube.com' : host === 'pin.it' ? 'pinterest.com' : host === 'twitter.com' ? 'x.com' : host
-}
 function SourceBadge({ source, fallback: Fallback }: { source: string; fallback?: LucideIcon }) {
   const host = sourceHost(source)
   const [failed, setFailed] = useState(false)

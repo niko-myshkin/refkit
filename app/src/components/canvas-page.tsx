@@ -39,6 +39,7 @@ import { postChain } from '../../shared/post-chain-template.mjs'
 import { accepts, arrowBetween, connectionError, derivedFields, isArrow, stripDerived } from '../../shared/canvas-nodes.mjs'
 import { t } from '@/lib/i18n'
 import { Tip, barButton, barClass, type CanvasItem, cardWidth, portOf, PORT_VAR, ratioOf, type Env, CanvasEnv, PRESETS, SCREEN_INSTR, TEMPLATES, TEMPLATE_STAGES, edgeTypes, nodeTypes, edgeOptions } from './canvas/nodes'
+import { cascadeFree } from '@/lib/node-spot'
 // Страница холста (grill-canvas.md): доска на React Flow. Карточки — живые ссылки на материалы (название и обложка берутся
 // из библиотеки, на доске хранятся только id, место и размер), рамки и текст — свои. Стрелку тянут от точки на краю
 // карточки. Управление как в Figma: два пальца — сдвиг, щипок или ⌘ + колесо — масштаб, рамка выделения по пустому месту.
@@ -69,6 +70,8 @@ const sizeOf = (node: Node) => ({ w: node.width ?? (node.measured?.width ?? card
 // Что уходит на сервер: только данные узла, без служебных полей React Flow (выделение, замеры, перетаскивание)
 const isGhost = (node: Node) => (node.data as { ghost?: boolean } | undefined)?.ghost === true
 // Состав группы: у рамки — members, у списка — contains. Рамка может лежать в рамке, поэтому «всё внутри» считаем вглубь (descendantsOf)
+// Папка или подборка с сохранёнными размерами (канвас от агента или демо): авторазмер при первом открытии давал высоту 0, нода пряталась за кадром
+const keepsSize = (node: { type?: unknown; width?: unknown; height?: unknown }) => node.type === 'group' && Number(node.width) > 0 && Number(node.height) > 0
 const membersOf = (node?: Node): string[] => node?.type === 'frame' ? ((node.data as { members?: string[] }).members ?? []) : node?.type === 'group' && (node.data as { groupKind?: string }).groupKind === 'list' ? ((node.data as { contains?: string[] }).contains ?? []) : []
 const descendantsOf = (list: Node[], rootId: string): string[] => {
   const out: string[] = [], seen = new Set([rootId]), stack = [...membersOf(list.find((node) => node.id === rootId))]
@@ -460,7 +463,7 @@ function Board(props: Props) {
     setProposals(data.proposals ?? [])
     // агентные ноды — компактные таблетки: размер задаёт сама нода, а не сохранённые 340×340
     // рамки рисуются под нодами: при равном zIndex сверху оказывается тот, кто позже в массиве (рамки из предложения агента приходят после нод)
-    setNodes([...data.nodes.filter((node) => node.type === 'frame'), ...data.nodes.filter((node) => node.type !== 'frame')].map((node) => { const agent = (node.type === 'agent' || node.type === 'screen' || node.type === 'image' || node.type === 'choice' || node.type === 'group') && !(node.data as { sized?: boolean } | undefined)?.sized; return { ...node, type: String(node.type ?? 'card'), ...(agent ? { width: undefined, height: undefined } : {}) } }) as Node[])
+    setNodes([...data.nodes.filter((node) => node.type === 'frame'), ...data.nodes.filter((node) => node.type !== 'frame')].map((node) => { const agent = (node.type === 'agent' || node.type === 'screen' || node.type === 'image' || node.type === 'choice' || node.type === 'group') && !(node.data as { sized?: boolean } | undefined)?.sized && !keepsSize(node); return { ...node, type: String(node.type ?? 'card'), ...(agent ? { width: undefined, height: undefined } : {}) } }) as Node[])
     // у нод по одной точке входа и выхода (как в AI Elements): старые id точек (right, out, in) отбрасываем
     setEdges(data.edges.map((edge) => ({ ...edge, ...edgeOptions, ...(isArrow(edge) ? { type: 'arrow' } : {}), sourceHandle: undefined, targetHandle: undefined })) as Edge[])
   }
@@ -1090,7 +1093,12 @@ function Board(props: Props) {
     mark()
     const stamp = Date.now().toString(36), made = `n-${stamp}${Math.random().toString(36).slice(2, 5)}`
     reveal([made])
-    setNodes((list) => [...list.map((node) => ({ ...node, selected: false })), { id: made, type: entry.type, position: { x: at.x - (entry.width ?? 280) / 2, y: at.y - 40 }, ...(entry.width ? { width: entry.width, height: entry.height } : {}), ...(entry.type === 'frame' ? { zIndex: -1 } : {}), selected: true, data: entry.data ?? {} } as Node])
+    // Вставка «в центр» без точки клика: новая нода не должна ложиться ровно поверх прежней (её тогда не видно), сдвигаем каскадом
+    const free = (list: Node[]) => {
+      const pos = { x: at.x - (entry.width ?? 280) / 2, y: at.y - 40 }
+      return where || spot?.at ? pos : cascadeFree(list.filter((node) => node.type !== 'frame').map((node) => ({ x: node.position.x, y: node.position.y, width: node.width ?? node.measured?.width })), pos, entry.width ?? 280)
+    }
+    setNodes((list) => [...list.map((node) => ({ ...node, selected: false })), { id: made, type: entry.type, position: free(list), ...(entry.width ? { width: entry.width, height: entry.height } : {}), ...(entry.type === 'frame' ? { zIndex: -1 } : {}), selected: true, data: entry.data ?? {} } as Node])
     if (from) setEdges((list) => [...list, { ...edgeOptions, id: `e-${stamp}-${from}`, source: from, target: made } as Edge])
     if (to) setEdges((list) => [...list, { ...edgeOptions, id: `e-${stamp}-in-${to}`, source: made, target: to } as Edge])
     setSpot(null)
