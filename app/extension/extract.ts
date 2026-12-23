@@ -1,6 +1,7 @@
 // Читает открытую страницу в браузере владельца — там проверка сайта уже пройдена. Запускается из окна расширения
 // (chrome.scripting.executeScript), кладёт результат в window.__refkitClip; окно забирает его вторым вызовом.
 import { Readability } from '@mozilla/readability'
+import { tidyText, withBlockBreaks } from './plain-text'
 
 const meta = (...names: string[]) =>
   names.map((name) => document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.getAttribute('content')?.trim()).find(Boolean) ?? ''
@@ -15,5 +16,5 @@ const article = new Readability(document.cloneNode(true) as Document).parse()
   author: article?.byline ?? '',
   description: meta('og:description', 'twitter:description', 'description'),
   cover: cover ? new URL(cover, location.href).href : '',
-  text: article?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+  text: article?.content ? tidyText(new DOMParser().parseFromString(withBlockBreaks(article.content), 'text/html').body.textContent ?? '') : '',
 }
