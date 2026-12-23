@@ -16,7 +16,7 @@ import { type NodeStatus } from '@/components/node-status-indicator'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Toolbar } from '@/components/ai-elements/toolbar'
 import { RotateCcw, Expand, SquareArrowUpRight, SquareX, FolderOpen, Layers, ChevronLeft, ChevronRight, Bot, Plus, Play, Square, X, Eye, FileText, Maximize2, BookmarkPlus, ChevronDown, CopyPlus, Clipboard, Images, ListChecks, PanelTop, Ungroup, Minimize2, Image as ImageIcon, Shapes, Trash2, Type, Pencil, Download, MessageSquarePlus, ZoomIn, ZoomOut, Ellipsis, List as ListIcon, LayoutGrid, type LucideIcon } from 'lucide-react'
-import { BaseEdge, getBezierPath, Handle, NodeResizeControl, Position, useReactFlow, useStore, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
+import { BaseEdge, getBezierPath, Handle, NodeResizeControl, ResizeControlVariant, Position, useReactFlow, useStore, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
 import { activeData, splitItems } from '../../../shared/canvas-graph.mjs'
 import { conceptAsset, routeField } from '../../../shared/brand-concepts.mjs'
 import { cleanSymbol } from '../../../shared/symbol.mjs'
@@ -71,6 +71,38 @@ export function ResizeArcs({ selected, minWidth, minHeight, onEnd }: { selected?
     </>
   )
 }
+// Рамка, как в Фигме: любой край и любой угол свободно меняют размер самой рамки, содержимое не трогается. С зажатым Shift угол сохраняет пропорции
+// и растит всё внутри вместе с рамкой. Shift можно нажать и отпустить посреди тяги: содержимое тут же вернётся или снова масштабируется
+export function FrameArcs({ id, selected }: { id: string; selected?: boolean }) {
+  const { scaleFrame } = useContext(CanvasEnv)
+  const [shift, setShift] = useState(false)
+  const shiftNow = useRef(false)
+  useEffect(() => {
+    if (!selected) return
+    const set = (value: boolean) => { shiftNow.current = value; setShift(value) }
+    const down = (event: KeyboardEvent) => { if (event.key === 'Shift') set(true) }
+    const up = (event: KeyboardEvent) => { if (event.key === 'Shift') set(false) }
+    const off = () => set(false)
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', off)
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', off); shiftNow.current = false }
+  }, [selected])
+  if (!selected) return null
+  return (
+    <>
+      {(['top', 'right', 'bottom', 'left'] as const).map((position) => (
+        <NodeResizeControl key={position} variant={ResizeControlVariant.Line} position={position} minWidth={160} minHeight={120} onResizeStart={() => scaleFrame(id, 'start')} onResize={(_, to) => scaleFrame(id, 'move', to, false)}
+          style={{ borderColor: 'transparent', borderWidth: 0, ...(position === 'top' || position === 'bottom' ? { height: 10 } : { width: 10 }) }}
+          className={position === 'top' || position === 'bottom' ? '!cursor-ns-resize' : '!cursor-ew-resize'} />
+      ))}
+      {(Object.keys(ARC) as Array<keyof typeof ARC>).map((position) => (
+        <NodeResizeControl key={position} position={position} minWidth={160} minHeight={120} keepAspectRatio={shift} className="group/arc !size-7 !border-0 !bg-transparent"
+          onResizeStart={() => scaleFrame(id, 'start')} onResize={(_, to) => scaleFrame(id, 'move', to, shiftNow.current)}>
+          <span aria-hidden className={cn('absolute block size-6 border-foreground/80 opacity-0 transition-opacity group-hover/arc:opacity-100', ARC[position])} />
+        </NodeResizeControl>
+      ))}
+    </>
+  )
+}
 // Типы портов (как в Magnific): материал — янтарный, текст — синий, экран — фиолетовый. Соединить можно только совместимое, циклов нет
 export type Port = 'material' | 'text' | 'screen' | 'image'
 export const portOf = (node?: Node): Port => portOfNode(node as never)
@@ -93,8 +125,8 @@ export function PortHandle({ type, port, add, label }: { type: 'source' | 'targe
 }
 export const ratioOf = (ratio: string) => { const [a, b] = ratio.split('/').map((part) => Number(part.trim())); return a > 0 && b > 0 ? b / a : 3 / 4 }
 
-export type Env = { expandedId?: string | null; collapse?: () => void; toggleComment?: () => void; editText?: (id: string, from: string, to: string) => void; fitHeight: (nodeId: string, height: number) => void; downloadPdf: (nodeId: string) => void; copyImage: (nodeId: string) => void; runAfter: (nodeId: string) => void; refine: (nodeId: string, text: string) => void; activate: (nodeId: string, index: number) => void; redoItem: (nodeId: string, index: number) => void; commenting: boolean; apply: (id: string) => void; items: Map<string, CanvasItem>; open: (id: string) => void; patch: (id: string, data: Record<string, unknown>) => void; remove: (id: string) => void; duplicate: (id: string) => void; showPrompt: (id: string) => void; expand: (id: string) => void; addNext: (id: string) => void; insertBetween: (edgeId: string) => void; outgoing: Set<string>; run: (id: string) => void; runFrom: (id: string) => void; runAll: () => void; stop: (id: string) => void; save: (id: string) => void; download: (id: string) => void; copyForAgent: (id: string) => void; multi: boolean; placeCard: (groupId: string, ref: string) => void; removeFromGroup: (groupId: string, itemId: string) => void; ungroup: (listId: string) => void; toggleList: (listId: string) => void; addToFolder: (folderId: string) => void; addInput: (id: string) => void; restore: (id: string, index: number) => void; pickVariant: (id: string, file: string) => void; setKind: (id: string, kind: 'agent' | 'screen') => void; models: Array<{ key: string; label: string; provider?: 'claude' | 'codex' }>; defaultModel: string; imageDefaultModel: string; actions: ActionItem[]; manage: () => void }
-export const CanvasEnv = createContext<Env>({ fitHeight: () => {}, downloadPdf: () => {}, copyImage: () => {}, runAfter: () => {}, refine: () => {}, activate: () => {}, redoItem: () => {}, commenting: false, apply: () => {}, items: new Map(), open: () => {}, patch: () => {}, remove: () => {}, duplicate: () => {}, showPrompt: () => {}, expand: () => {}, addNext: () => {}, insertBetween: () => {}, outgoing: new Set<string>(), run: () => {}, runFrom: () => {}, runAll: () => {}, stop: () => {}, save: () => {}, download: () => {}, copyForAgent: () => {}, multi: false, placeCard: () => {}, removeFromGroup: () => {}, ungroup: () => {}, toggleList: () => {}, addToFolder: () => {}, addInput: () => {}, restore: () => {}, pickVariant: () => {}, setKind: () => {}, models: [], defaultModel: '', imageDefaultModel: '', actions: [], manage: () => {} })
+export type Env = { expandedId?: string | null; collapse?: () => void; toggleComment?: () => void; editText?: (id: string, from: string, to: string) => void; fitHeight: (nodeId: string, height: number) => void; downloadPdf: (nodeId: string) => void; copyImage: (nodeId: string) => void; runAfter: (nodeId: string) => void; refine: (nodeId: string, text: string) => void; activate: (nodeId: string, index: number) => void; redoItem: (nodeId: string, index: number) => void; commenting: boolean; apply: (id: string) => void; items: Map<string, CanvasItem>; open: (id: string) => void; patch: (id: string, data: Record<string, unknown>) => void; remove: (id: string) => void; duplicate: (id: string) => void; showPrompt: (id: string) => void; expand: (id: string) => void; addNext: (id: string) => void; insertBetween: (edgeId: string) => void; outgoing: Set<string>; run: (id: string) => void; runFrom: (id: string) => void; runAll: () => void; stop: (id: string) => void; save: (id: string) => void; download: (id: string) => void; copyForAgent: (id: string) => void; multi: boolean; placeCard: (groupId: string, ref: string) => void; removeFromGroup: (groupId: string, itemId: string) => void; scaleFrame: (frameId: string, phase: 'start' | 'move' | 'mark', to?: { x: number; y: number; width: number; height: number }, scale?: boolean) => void; ungroup: (listId: string) => void; toggleList: (listId: string) => void; addToFolder: (folderId: string) => void; addInput: (id: string) => void; restore: (id: string, index: number) => void; pickVariant: (id: string, file: string) => void; setKind: (id: string, kind: 'agent' | 'screen') => void; models: Array<{ key: string; label: string; provider?: 'claude' | 'codex' }>; defaultModel: string; imageDefaultModel: string; actions: ActionItem[]; manage: () => void }
+export const CanvasEnv = createContext<Env>({ fitHeight: () => {}, downloadPdf: () => {}, copyImage: () => {}, runAfter: () => {}, refine: () => {}, activate: () => {}, redoItem: () => {}, commenting: false, apply: () => {}, items: new Map(), open: () => {}, patch: () => {}, remove: () => {}, duplicate: () => {}, showPrompt: () => {}, expand: () => {}, addNext: () => {}, insertBetween: () => {}, outgoing: new Set<string>(), run: () => {}, runFrom: () => {}, runAll: () => {}, stop: () => {}, save: () => {}, download: () => {}, copyForAgent: () => {}, multi: false, placeCard: () => {}, removeFromGroup: () => {}, scaleFrame: () => {}, ungroup: () => {}, toggleList: () => {}, addToFolder: () => {}, addInput: () => {}, restore: () => {}, pickVariant: () => {}, setKind: () => {}, models: [], defaultModel: '', imageDefaultModel: '', actions: [], manage: () => {} })
 // Поля агентных нод, которыми владеет сервер (статус, результат, цена): клиент их не сохраняет, а подтягивает из ответов
 // Серверные и вычисляемые поля нод (результат, статус, цена…) описаны в реестре shared/canvas-nodes.mjs: derivedFields(type) / stripDerived(type, data)
 
@@ -317,8 +349,8 @@ export function FrameNode({ id, data, selected }: NodeProps<Node<{ label?: strin
   const tint = (part: 'bg' | 'bd' | 'tab') => hue === undefined ? undefined : `oklch(var(--frame-${part}-l) var(--frame-${part}-c) ${hue} / var(--frame-${part}-a))`
   return (
     <NodeMenu id={id}><div data-selected={selected || undefined} style={{ backgroundColor: tint('bg'), borderColor: tint('bd') }}
-      className={cn('group/node relative size-full rounded-container border bg-muted/20', selected && 'ring-1 ring-primary')}>
-      <ResizeArcs selected={selected} minWidth={160} minHeight={120} />
+      className={cn('group/node relative size-full rounded-container border bg-muted/20', hue === undefined && 'border-foreground/15', selected && 'ring-1 ring-primary')}>
+      <FrameArcs id={id} selected={selected} />
       <NodeActions id={id} selected={selected} />
       {/* Вход — для стрелок; выход — рамка целиком (всё внутри и стрелки между этим) идёт агенту на вход */}
       <PortHandle type="target" port="material" /><PortHandle type="source" port="material" />

@@ -9,9 +9,9 @@ import { Canvas } from '@/components/ai-elements/canvas'
 import { Connection } from '@/components/ai-elements/connection'
 import { Panel } from '@/components/ai-elements/panel'
 import dagre from '@dagrejs/dagre'
-import { X, Library, LocateFixed, Redo2, FolderOpen, Layers, ListPlus, Scissors, AlignHorizontalDistributeCenter, ArrowLeft, ChevronRight, Undo2, Bot, Plus, Play, Square, Copy, Image as ImageIcon, Images, ListChecks, PanelTop, MousePointer2, Shapes, Trash2, Type, MessageSquarePlus, Download } from 'lucide-react'
+import { X, Library, LocateFixed, Redo2, FolderOpen, Layers, ListPlus, Scissors, AlignHorizontalDistributeCenter, ArrowLeft, ChevronRight, Undo2, Bot, Plus, Play, Square, Copy, Image as ImageIcon, Images, ListChecks, PanelTop, MousePointer2, Shapes, Trash2, Type, MessageSquarePlus, Download, Group } from 'lucide-react'
 import { Toolbar } from '@/components/ai-elements/toolbar'
-import { applyEdgeChanges, applyNodeChanges, Position, useKeyPress, useStore, useViewport, ReactFlowProvider, SelectionMode, useNodesInitialized, useReactFlow, type Edge, type EdgeChange, type Node, type NodeChange } from '@xyflow/react'
+import { applyEdgeChanges, applyNodeChanges, Position, useKeyPress, useStore, useStoreApi, useViewport, ReactFlowProvider, SelectionMode, useNodesInitialized, useReactFlow, type Edge, type EdgeChange, type Node, type NodeChange } from '@xyflow/react'
 import '@xyflow/react/dist/base.css'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -68,6 +68,14 @@ const SPOT_ICON: Record<string, React.ComponentType> = { agent: Bot, screen: Pan
 const sizeOf = (node: Node) => ({ w: node.width ?? (node.measured?.width ?? cardWidth), h: node.height ?? (node.measured?.height ?? 150) })
 // Что уходит на сервер: только данные узла, без служебных полей React Flow (выделение, замеры, перетаскивание)
 const isGhost = (node: Node) => (node.data as { ghost?: boolean } | undefined)?.ghost === true
+// Состав группы: у рамки — members, у списка — contains. Рамка может лежать в рамке, поэтому «всё внутри» считаем вглубь (descendantsOf)
+const membersOf = (node?: Node): string[] => node?.type === 'frame' ? ((node.data as { members?: string[] }).members ?? []) : node?.type === 'group' && (node.data as { groupKind?: string }).groupKind === 'list' ? ((node.data as { contains?: string[] }).contains ?? []) : []
+const descendantsOf = (list: Node[], rootId: string): string[] => {
+  const out: string[] = [], seen = new Set([rootId]), stack = [...membersOf(list.find((node) => node.id === rootId))]
+  while (stack.length) { const id = stack.pop()!; if (seen.has(id)) continue; seen.add(id); out.push(id); stack.push(...membersOf(list.find((node) => node.id === id))) }
+  return out
+}
+const FRAME_PAD = 40 // поле рамки вокруг участников (то же, что у рамки-этапа)
 // Замер меньше 20 px — это схлопнутая нода (карточка без размера), а не её настоящий размер: в файл его не пишем
 const measuredSize = (value?: number) => value && value >= 20 ? value : undefined
 const plain = (node: Node) => ({ id: node.id, type: node.type, position: node.position, width: node.width ?? measuredSize(node.measured?.width), height: node.height ?? measuredSize(node.measured?.height), zIndex: node.zIndex, data: stripDerived(node.type, { ...node.data, fresh: undefined }) })
@@ -381,6 +389,7 @@ function Board(props: Props) {
     ])).catch(() => {})
   }, [pickerOpen, spot])
   const [name, setName] = useState(title)
+  const flowStore = useStoreApi()
   const { screenToFlowPosition, fitView, zoomIn, zoomOut, zoomTo, getViewport, setViewport } = useReactFlow()
   // Родитель передаёт новую функцию на каждую перерисовку — держим её в ссылке, иначе сохранение зациклится
   const boxesTo = useRef(onBoxes)
@@ -578,7 +587,11 @@ function Board(props: Props) {
     const list = REPLAY ? replayNodes(nodes, replay) : nodes
     const hidden = new Set(list.flatMap((node) => node.type === 'group' && (node.data as { groupKind?: string; open?: boolean }).groupKind === 'list' && !(node.data as { open?: boolean }).open ? ((node.data as { contains?: string[] }).contains ?? []) : []))
     const base = hidden.size ? list.map((node) => hidden.has(node.id) ? { ...node, hidden: true } : node) : list
-    return dropFolder ? base.map((node) => node.id === dropFolder ? { ...node, className: 'rounded-lg ring-2 ring-primary' } : node) : base
+    // Рамки лежат под всеми нодами, и выделенная тоже: React Flow поднимает выделенную ноду на +1000, и рамка перехватывала бы клики по своим
+    // участникам. Вложенные рамки идут по порядку в массиве (внешняя раньше внутренней). Только при показе: в сохранённую доску zIndex не попадает
+    let depth = 0
+    const layered = base.some((node) => node.type === 'frame') ? base.map((node) => node.type === 'frame' ? { ...node, zIndex: -2000 + depth++ } : node) : base
+    return dropFolder ? layered.map((node) => node.id === dropFolder ? { ...node, className: 'rounded-lg ring-2 ring-primary' } : node) : layered
   }, [nodes, dropFolder, replay])
   const multi = selectedIds.length > 1
   const anyRunning = (REPLAY ? shownNodes : nodes).some((node) => (node.type === 'agent' || node.type === 'screen' || node.type === 'image') && (node.data.status === 'running' || node.data.status === 'pending'))
@@ -775,7 +788,7 @@ function Board(props: Props) {
       } catch { notify(t('Не удалось показать запрос')) }
     })()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const env = useMemo<Env>(() => ({ expandedId, collapse: () => { setExpandedId(null); setTool('select') }, editText: (nodeId, from, to) => { void saveNow().then(() => library.editCanvasText(id, nodeId, from, to)).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch((error) => notify((error as Error).message)) }, toggleComment: () => setTool(tool === 'comment' ? 'select' : 'comment'), fitHeight, downloadPdf: (nodeId) => void downloadPdf(nodeId), copyImage, runAfter: (nodeId) => void runAfter(nodeId), refine: (nodeId, text) => void refine(nodeId, text), activate: (nodeId, index) => activate(nodeId, index), redoItem: (choiceId, index) => void redoItem(choiceId, index), commenting: tool === 'comment', apply: (nodeId) => void applyEdits(nodeId), items: byId, open: onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, models: modelList?.models ?? [], defaultModel: modelList?.models.find((model) => model.key === modelList.assigned.ask)?.label ?? '', imageDefaultModel: modelList?.models.find((model) => model.key === 'gpt61-sol')?.label ?? '', expand: expandNode, copyForAgent, multi, addInput: (nodeId) => { const node = nodesRef.current.find((item) => item.id === nodeId); if (node) setSpot({ to: nodeId, at: { x: node.position.x - 180, y: node.position.y + (node.measured?.height ?? 320) / 2 } }) }, placeCard, removeFromGroup: (groupId, itemId) => removeFromGroupRef.current(groupId, itemId), ungroup: (listId) => ungroupRef.current(listId), toggleList: (listId) => toggleListRef.current(listId), addToFolder: (folderId) => onAddToFolder?.(folderId), run: (nodeId) => void runNode(nodeId), runFrom: (nodeId) => void runPlan('downstream', nodeId), runAll: () => void runPlan('all'), stop: stopNode, save: saveNode, download: downloadScreen, restore: restoreVersion, pickVariant, setKind: (nodeId, kind) => { mark(); setNodes((list) => list.map((node) => node.id === nodeId ? { ...node, type: kind, data: kind === 'screen' ? { designSystem: 'fluid', ...node.data, ...((node.data as { instr?: string }).instr ? {} : { instr: SCREEN_INSTR }) } : node.data } : node)) }, actions, manage: () => { flush(); onManageActions?.() } }), [byId, onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, actions, onManageActions, modelList, multi, tool, expandedId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const env = useMemo<Env>(() => ({ expandedId, collapse: () => { setExpandedId(null); setTool('select') }, editText: (nodeId, from, to) => { void saveNow().then(() => library.editCanvasText(id, nodeId, from, to)).then(() => library.canvas(id)).then((data) => mergeServer(data.nodes)).catch((error) => notify((error as Error).message)) }, toggleComment: () => setTool(tool === 'comment' ? 'select' : 'comment'), fitHeight, downloadPdf: (nodeId) => void downloadPdf(nodeId), copyImage, runAfter: (nodeId) => void runAfter(nodeId), refine: (nodeId, text) => void refine(nodeId, text), activate: (nodeId, index) => activate(nodeId, index), redoItem: (choiceId, index) => void redoItem(choiceId, index), commenting: tool === 'comment', apply: (nodeId) => void applyEdits(nodeId), items: byId, open: onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, models: modelList?.models ?? [], defaultModel: modelList?.models.find((model) => model.key === modelList.assigned.ask)?.label ?? '', imageDefaultModel: modelList?.models.find((model) => model.key === 'gpt61-sol')?.label ?? '', expand: expandNode, copyForAgent, multi, addInput: (nodeId) => { const node = nodesRef.current.find((item) => item.id === nodeId); if (node) setSpot({ to: nodeId, at: { x: node.position.x - 180, y: node.position.y + (node.measured?.height ?? 320) / 2 } }) }, placeCard, removeFromGroup: (groupId, itemId) => removeFromGroupRef.current(groupId, itemId), scaleFrame: (frameId, phase, to, scale) => scaleFrame(frameId, phase, to, scale), ungroup: (listId) => ungroupRef.current(listId), toggleList: (listId) => toggleListRef.current(listId), addToFolder: (folderId) => onAddToFolder?.(folderId), run: (nodeId) => void runNode(nodeId), runFrom: (nodeId) => void runPlan('downstream', nodeId), runAll: () => void runPlan('all'), stop: stopNode, save: saveNode, download: downloadScreen, restore: restoreVersion, pickVariant, setKind: (nodeId, kind) => { mark(); setNodes((list) => list.map((node) => node.id === nodeId ? { ...node, type: kind, data: kind === 'screen' ? { designSystem: 'fluid', ...node.data, ...((node.data as { instr?: string }).instr ? {} : { instr: SCREEN_INSTR }) } : node.data } : node)) }, actions, manage: () => { flush(); onManageActions?.() } }), [byId, onOpenCard, patch, remove, duplicate, showPrompt, addNext, insertBetween, outgoing, actions, onManageActions, modelList, multi, tool, expandedId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = (node: Omit<Node, 'id'>) => { mark(); setNodes((list) => [...list.map((item) => ({ ...item, selected: false })), { ...node, id: `n-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, selected: true } as Node]) }
   // Бросить материал на ноду-папку: он переезжает в эту папку (как «Переместить в…» в библиотеке). Работает и для карточки на холсте, и для материала с полки
@@ -820,7 +833,7 @@ function Board(props: Props) {
   }
   // Список — одна сущность для «собрать вместе»: любые ноды (карточки, агенты, картинки, экраны, подписи) уходят в одну ноду с одним выходом.
   // Участники остаются живыми нодами доски: свёрнутый список показывает их плитками, развёрнутый — рамкой вокруг них. Следующие ноды получают всех участников
-  const groupSelected = () => {
+  const listSelected = () => {
     // Выделена рамка-этап — это «вся доска» (⌘A), а не набор материалов: список проглотил бы ноды из рамок, и рамки остались бы пустыми
     if (nodesRef.current.some((node) => node.selected && node.type === 'frame')) return
     const picked = nodesRef.current.filter((node) => node.selected && node.type !== 'group' && node.type !== 'frame' && !isGhost(node))
@@ -836,7 +849,99 @@ function Board(props: Props) {
       return all.map((edge) => inside.has(edge.source) && !inside.has(edge.target) ? { ...edge, id: `e-${listId}-${edge.target}`, source: listId } : edge).filter((edge) => { const key = `${edge.source}>${edge.target}`; if (seen.has(key)) return false; seen.add(key); return true })
     })
   }
+  // ⌘G: выделенное собирается в рамку. Ноды остаются на своих местах и живыми (двигаются, связаны как раньше), рамка просто ложится под них.
+  // Состав — data.members (id участников; вложенная рамка — один участник, её содержимое едет и масштабируется вместе с ней).
+  // Те же members будут нужны для «свернуть в список»: список возьмёт их в contains, раскладка останется в позициях нод
+  const groupSelected = () => {
+    const all = nodesRef.current
+    const chosen = all.filter((node) => node.selected && !isGhost(node))
+    // Участник уже внутри выделенной рамки — отдельной единицей не считается: он едет с рамкой
+    const covered = new Set(chosen.filter((node) => node.type === 'frame').flatMap((node) => descendantsOf(all, node.id)))
+    const units = chosen.filter((node) => !covered.has(node.id))
+    if (units.length < 2) return
+    mark()
+    const box = units.map((node) => ({ x: node.position.x, y: node.position.y, ...sizeOf(node) }))
+    const left = Math.min(...box.map((item) => item.x)) - FRAME_PAD, top = Math.min(...box.map((item) => item.y)) - FRAME_PAD
+    const right = Math.max(...box.map((item) => item.x + item.w)) + FRAME_PAD, bottom = Math.max(...box.map((item) => item.y + item.h)) + FRAME_PAD
+    const ids = new Set(units.map((node) => node.id))
+    const frameId = `f-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+    const made = { id: frameId, type: 'frame', position: { x: Math.round(left), y: Math.round(top) }, width: Math.round(right - left), height: Math.round(bottom - top), data: { label: t('Группа'), members: units.map((node) => node.id) }, selected: true } as Node
+    setNodes((list) => {
+      // Участники выходят из прежних рамок и становятся одним участником — новой рамкой (она лежит там же, где лежали они)
+      const moved = list.map((node) => {
+        const own = node.type === 'frame' ? ((node.data as { members?: string[] }).members ?? []) : []
+        if (!own.some((member) => ids.has(member))) return { ...node, selected: false }
+        const next = [...own.filter((member) => !ids.has(member)), frameId]
+        return { ...node, selected: false, data: { ...node.data, members: next } }
+      })
+      const at = Math.min(...units.map((node) => moved.findIndex((item) => item.id === node.id)).filter((index) => index >= 0))
+      return [...moved.slice(0, at), made, ...moved.slice(at)] // рамка — перед участниками в массиве, значит под ними
+    })
+    // Общая рамка выделения от рамки-мышью (nodesselection-rect) сама не гаснет, когда выделение меняют программно, и перекрывает угловые ручки новой рамки
+    flowStore.setState({ nodesSelectionActive: false })
+  }
   groupRef.current = groupSelected
+  // Затащил в рамку — стал её частью, вытащил — вышел. Решает центр ноды после броска: попал в рамку — участник, нет — нет. Из нескольких рамок
+  // выигрывает самая маленькая (вложенная). Рамки-этапы с hug сами облегают участников, их состав не трогаем; рамку, которую тащат вместе с
+  // участниками, тоже: они едут как единое целое. Шаг в истории уже поставлен в начале перетаскивания (onNodeDragStart)
+  const adoptDragged = (dragged: Node[]) => {
+    const list = nodesRef.current
+    const ids = new Set(dragged.map((node) => node.id))
+    const hugs = (node: Node) => Boolean((node.data as { hug?: boolean } | undefined)?.hug)
+    const frames = list.filter((node) => node.type === 'frame' && !hugs(node))
+    const parentOf = new Map<string, string>() // участник → рамка, в которую он должен попасть (или '' — ни в какую)
+    for (const item of dragged) {
+      const node = list.find((entry) => entry.id === item.id)
+      if (!node || isGhost(node) || (node.type === 'frame' && hugs(node))) continue
+      // тащили вместе с рамкой, внутри которой он лежит, — состав не меняется
+      if (list.some((frame) => ids.has(frame.id) && frame.id !== node.id && descendantsOf(list, frame.id).includes(node.id))) continue
+      const { w, h } = sizeOf(node), cx = node.position.x + w / 2, cy = node.position.y + h / 2
+      const own = new Set(node.type === 'frame' ? descendantsOf(list, node.id) : [])
+      const into = frames.filter((frame) => frame.id !== node.id && !own.has(frame.id) && cx >= frame.position.x && cx <= frame.position.x + sizeOf(frame).w && cy >= frame.position.y && cy <= frame.position.y + sizeOf(frame).h)
+        .sort((a, b) => sizeOf(a).w * sizeOf(a).h - sizeOf(b).w * sizeOf(b).h)[0]
+      parentOf.set(node.id, into?.id ?? '')
+    }
+    if (!parentOf.size) return
+    let changed = false
+    const next = list.map((node) => {
+      if (node.type !== 'frame' || hugs(node)) return node
+      const own = (node.data as { members?: string[] }).members ?? []
+      let members = own
+      for (const [member, target] of parentOf) {
+        if (target === node.id && !members.includes(member)) members = [...members, member]
+        else if (target !== node.id && members.includes(member)) members = members.filter((id) => id !== member)
+      }
+      if (members === own) return node
+      changed = true
+      return { ...node, data: { ...node.data, members } }
+    })
+    if (changed) setNodes(next)
+  }
+  // Тяга за угол рамки масштабирует всё внутри: позиции и размеры участников (вглубь) умножаются на тот же коэффициент от левого верхнего угла рамки.
+  // Старт запоминает исходные размеры и ставит шаг в историю, дальше каждый кадр считается от исходных (без накопления ошибки округления)
+  const scaling = useRef<{ box: { x: number; y: number; w: number; h: number }; kids: Map<string, { x: number; y: number; w: number; h: number }> } | null>(null)
+  const scaleFrame = (frameId: string, phase: 'start' | 'move' | 'mark', to?: { x: number; y: number; width: number; height: number }, scale = true) => {
+    if (phase === 'mark') { mark(); return } // тяга за край: меняется одна рамка, нужен только шаг в истории
+    if (phase === 'start') {
+      const list = nodesRef.current, frame = list.find((node) => node.id === frameId)
+      if (!frame) return
+      mark()
+      const kids = new Map<string, { x: number; y: number; w: number; h: number }>()
+      for (const id of descendantsOf(list, frameId)) { const node = list.find((entry) => entry.id === id); if (node) kids.set(id, { x: node.position.x, y: node.position.y, ...sizeOf(node) }) }
+      scaling.current = { box: { x: frame.position.x, y: frame.position.y, ...sizeOf(frame) }, kids }
+      return
+    }
+    const start = scaling.current
+    if (!start || !to || !start.box.w) return
+    const k = to.width / start.box.w
+    setNodes((list) => list.map((node) => {
+      const was = start.kids.get(node.id)
+      if (!was) return node
+      if (!scale) return { ...node, position: { x: was.x, y: was.y }, width: was.w, height: was.h } // без Shift содержимое стоит как стояло (и возвращается, если Shift отпустили)
+      const sizedByAgent = node.type === 'agent' || node.type === 'screen' || node.type === 'image' || node.type === 'choice' || node.type === 'group'
+      return { ...node, position: { x: Math.round(to.x + (was.x - start.box.x) * k), y: Math.round(to.y + (was.y - start.box.y) * k) }, width: Math.round(was.w * k), height: Math.round(was.h * k), ...(sizedByAgent ? { data: { ...node.data, sized: true } } : {}) }
+    }))
+  }
   // Развернуть/свернуть: развёрнутый список — рамка по участникам (лежит под ними), свёрнутый — плитки; участники при этом прячутся и показываются
   const toggleList = (listId: string) => {
     const list = nodesRef.current.find((node) => node.id === listId)
@@ -866,17 +971,21 @@ function Board(props: Props) {
   // Рамка с members двигается — её ноды получают тот же сдвиг (кроме тех, что и так двигаются вместе с ней в общем выделении)
   const withGroupMoves = (changes: NodeChange[], list: Node[]): NodeChange[] => {
     const extra: NodeChange[] = []
+    const carried = new Set<string>() // вложенная рамка и её участники едут и от своей рамки, и от внешней: сдвиг даём один раз
+    // Тяга рамки за левый или верхний край/угол двигает её позицию, но это изменение размера, а не перенос: участники остаются на местах (масштабом занимается scaleFrame)
+    const resizing = new Set<string>()
+    for (const change of changes) if (change.type === 'dimensions' && change.resizing) resizing.add(change.id)
     for (const change of changes) {
-      if (change.type !== 'position' || !change.position) continue
+      if (change.type !== 'position' || !change.position || resizing.has(change.id)) continue
       const frame = list.find((node) => node.id === change.id)
-      const data = frame?.data as { members?: string[]; contains?: string[]; groupKind?: string } | undefined
-      const members = frame?.type === 'frame' ? (data?.members ?? []) : frame?.type === 'group' && data?.groupKind === 'list' ? (data.contains ?? []) : []
+      const members = frame ? descendantsOf(list, frame.id) : []
       if (!frame || !members.length) continue
       const dx = change.position.x - frame.position.x
       const dy = change.position.y - frame.position.y
       for (const id of members) {
         const node = list.find((item) => item.id === id)
-        if (!node || changes.some((other) => other.type === 'position' && other.id === id)) continue
+        if (!node || carried.has(id) || changes.some((other) => other.type === 'position' && other.id === id)) continue
+        carried.add(id)
         extra.push({ type: 'position', id, position: { x: node.position.x + dx, y: node.position.y + dy }, dragging: change.dragging })
       }
     }
@@ -1182,9 +1291,9 @@ function Board(props: Props) {
               setSpot({ at: screenToFlowPosition({ x: point.clientX, y: point.clientY }), from: state.fromNode.id })
             }}
             onConnect={(link) => { mark(); const single = ['choice'].includes(String(nodesRef.current.find((node) => node.id === link.target)?.type)); setEdges((list) => [...(single ? list.filter((edge) => edge.target !== link.target) : list), { ...edgeOptions, id: `e-${Date.now().toString(36)}`, source: link.source, target: link.target, ...(arrowBetween(nodesRef.current.find((node) => node.id === link.source), nodesRef.current.find((node) => node.id === link.target)) ? { type: 'arrow' } : {}) } as Edge]) }}
-            onNodeDragStart={mark} onSelectionDragStart={mark}
+            onNodeDragStart={mark} onSelectionDragStart={mark} onSelectionDragStop={(_, dragged) => adoptDragged(dragged)}
             onNodeDrag={(event, node) => { if (node.type !== 'card') return; setDropFolder(pointerFolder(event as unknown as MouseEvent)?.id ?? null) }}
-            onNodeDragStop={(event, __, dragged) => dropCards(dragged, pointerFolder(event as unknown as MouseEvent))}
+            onNodeDragStop={(event, __, dragged) => { const folder = pointerFolder(event as unknown as MouseEvent); if (!folder) adoptDragged(dragged); dropCards(dragged, folder) }}
             onPaneContextMenu={(event) => { event.preventDefault(); const point = 'clientX' in event ? event : null; if (point) setSpot({ at: screenToFlowPosition({ x: point.clientX, y: point.clientY }) }) }}
             deleteKeyCode={expandedId ? null : 'Backspace'}
             {...(SNAPSHOT ? { nodesDraggable: false, nodesConnectable: false, edgesReconnectable: false, deleteKeyCode: null } : {})}
@@ -1195,7 +1304,8 @@ function Board(props: Props) {
           {selectedIds.length > 1 && (
             <Toolbar nodeId={selectedIds} isVisible position={Position.Top} offset={24} className={barClass}>
               {selectedIds.some((id) => live(nodesRef.current.find((node) => node.id === id))) && <Tip label={t('Запустить выделенные')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Запустить выделенные')} disabled={SNAPSHOT} onClick={() => { for (const id of selectedIds) if (live(nodesRef.current.find((node) => node.id === id))) void runNode(id) }}><Play /></Button></Tip>}
-              {!selectedIds.some((nodeId) => nodesRef.current.find((node) => node.id === nodeId)?.type === 'frame') && selectedIds.filter((nodeId) => { const type = nodesRef.current.find((node) => node.id === nodeId)?.type; return type !== 'group' && type !== 'frame' }).length > 1 && <Tip label={t('Собрать в список ⌘G')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Собрать в список')} onClick={groupSelected}><ListPlus /></Button></Tip>}
+              {!selectedIds.some((nodeId) => nodesRef.current.find((node) => node.id === nodeId)?.type === 'frame') && selectedIds.filter((nodeId) => { const type = nodesRef.current.find((node) => node.id === nodeId)?.type; return type !== 'group' && type !== 'frame' }).length > 1 && <Tip label={t('Собрать в список')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Собрать в список')} onClick={listSelected}><ListPlus /></Button></Tip>}
+              <Tip label={t('Сгруппировать в рамку ⌘G')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Сгруппировать в рамку')} onClick={groupSelected}><Group /></Button></Tip>
               <Tip label={t('Упорядочить выделенные')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Упорядочить выделенные')} onClick={tidySelected}><AlignHorizontalDistributeCenter /></Button></Tip>
               <Tip label={t('Дублировать выделенные')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Дублировать выделенные')} onClick={() => duplicateMany(selectedIds)}><Copy /></Button></Tip>
               <Tip label={t('Удалить выделенные')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Удалить выделенные')} onClick={() => { mark(); setNodes((list) => list.filter((node) => !selectedIds.includes(node.id))); setEdges((list) => list.filter((edge) => !selectedIds.includes(edge.source) && !selectedIds.includes(edge.target))) }}><Trash2 /></Button></Tip>
