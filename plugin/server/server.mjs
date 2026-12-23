@@ -36768,7 +36768,7 @@ var StdioServerTransport = class {
 
 // mcp/server.mjs
 var repoLibrary = join(import.meta.dirname, "..", "..", "library");
-var library = process.env.REFKIT_LIBRARY ?? (false ? repoLibrary : join(homedir(), ".refkit", "library"));
+var library = process.env.REFKIT_LIBRARY ?? (false ? repoLibrary : join(process.env.REFKIT_HOME ?? join(homedir(), ".refkit"), "library"));
 var queuedCount = () => {
   try {
     return readFileSync(join(library, ".queue.jsonl"), "utf8").split("\n").filter(Boolean).length;

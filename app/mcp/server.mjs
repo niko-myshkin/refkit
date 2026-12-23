@@ -26,7 +26,7 @@ import { z } from 'zod'
 // Папка библиотеки: REFKIT_LIBRARY, иначе library/ рядом с репо (разработка), иначе ~/.refkit/library (плагин Claude Code: репо рядом нет)
 const repoLibrary = join(import.meta.dirname, '..', '..', 'library')
 // REFKIT_BUNDLED подставляет сборка плагина (scripts/build-plugin.mjs): собранный файл никогда не читает library/ репозитория (это личные данные)
-const library = process.env.REFKIT_LIBRARY ?? (process.env.REFKIT_BUNDLED !== '1' && existsSync(join(repoLibrary, 'folders.json')) ? repoLibrary : join(homedir(), '.refkit', 'library'))
+const library = process.env.REFKIT_LIBRARY ?? (process.env.REFKIT_BUNDLED !== '1' && existsSync(join(repoLibrary, 'folders.json')) ? repoLibrary : join(process.env.REFKIT_HOME ?? join(homedir(), '.refkit'), 'library'))
 // Saves the agent made that the app has not turned into cards yet (it reads the queue once a minute)
 const queuedCount = () => { try { return readFileSync(join(library, '.queue.jsonl'), 'utf8').split('\n').filter(Boolean).length } catch { return 0 } }
 try { mkdirSync(library, { recursive: true }) } catch { /* нет прав: ошибки покажут сами вызовы */ }
