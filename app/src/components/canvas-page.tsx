@@ -70,6 +70,8 @@ const sizeOf = (node: Node) => ({ w: node.width ?? (node.measured?.width ?? card
 // Что уходит на сервер: только данные узла, без служебных полей React Flow (выделение, замеры, перетаскивание)
 const isGhost = (node: Node) => (node.data as { ghost?: boolean } | undefined)?.ghost === true
 // Состав группы: у рамки — members, у списка — contains. Рамка может лежать в рамке, поэтому «всё внутри» считаем вглубь (descendantsOf)
+// Папка или подборка с сохранёнными размерами (канвас от агента или демо): авторазмер при первом открытии давал высоту 0, нода пряталась за кадром
+const keepsSize = (node: { type?: unknown; width?: unknown; height?: unknown }) => node.type === 'group' && Number(node.width) > 0 && Number(node.height) > 0
 const membersOf = (node?: Node): string[] => node?.type === 'frame' ? ((node.data as { members?: string[] }).members ?? []) : node?.type === 'group' && (node.data as { groupKind?: string }).groupKind === 'list' ? ((node.data as { contains?: string[] }).contains ?? []) : []
 const descendantsOf = (list: Node[], rootId: string): string[] => {
   const out: string[] = [], seen = new Set([rootId]), stack = [...membersOf(list.find((node) => node.id === rootId))]
@@ -461,7 +463,7 @@ function Board(props: Props) {
     setProposals(data.proposals ?? [])
     // агентные ноды — компактные таблетки: размер задаёт сама нода, а не сохранённые 340×340
     // рамки рисуются под нодами: при равном zIndex сверху оказывается тот, кто позже в массиве (рамки из предложения агента приходят после нод)
-    setNodes([...data.nodes.filter((node) => node.type === 'frame'), ...data.nodes.filter((node) => node.type !== 'frame')].map((node) => { const agent = (node.type === 'agent' || node.type === 'screen' || node.type === 'image' || node.type === 'choice' || node.type === 'group') && !(node.data as { sized?: boolean } | undefined)?.sized; return { ...node, type: String(node.type ?? 'card'), ...(agent ? { width: undefined, height: undefined } : {}) } }) as Node[])
+    setNodes([...data.nodes.filter((node) => node.type === 'frame'), ...data.nodes.filter((node) => node.type !== 'frame')].map((node) => { const agent = (node.type === 'agent' || node.type === 'screen' || node.type === 'image' || node.type === 'choice' || node.type === 'group') && !(node.data as { sized?: boolean } | undefined)?.sized && !keepsSize(node); return { ...node, type: String(node.type ?? 'card'), ...(agent ? { width: undefined, height: undefined } : {}) } }) as Node[])
     // у нод по одной точке входа и выхода (как в AI Elements): старые id точек (right, out, in) отбрасываем
     setEdges(data.edges.map((edge) => ({ ...edge, ...edgeOptions, ...(isArrow(edge) ? { type: 'arrow' } : {}), sourceHandle: undefined, targetHandle: undefined })) as Edge[])
   }
