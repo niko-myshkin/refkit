@@ -418,6 +418,7 @@ export const en: Record<string, string> = {
   'Пересказать день': 'Recap the day',
   'Файлов в посте: {n}': 'Files in the post: {n}',
   'Не получилось: {error}': 'Failed: {error}',
+  '{name} не установлен на этом компьютере. Выбери в ноде модель другого агента или установи {name}': '{name} is not installed on this computer. Pick a model from the other agent in the node, or install {name}',
   'Дубль': 'Duplicate',
   'Холстов пока нет': 'No canvases yet',
   'Создать холст': 'Create a canvas',

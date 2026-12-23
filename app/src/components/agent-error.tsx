@@ -45,7 +45,12 @@ function OutdatedCodexFix({ message, className }: { message: string; className?:
   )
 }
 
+// CLI агента не найден в PATH: сырое «spawn codex ENOENT» человеку ничего не говорит
+const missingCli = (message: string) => /spawn (codex|claude) ENOENT/i.exec(message)?.[1]
+
 export function AgentError({ message, className }: { message: string; className?: string }) {
+  const missing = missingCli(message)
+  if (missing) return <p className={className ?? 'text-xs text-destructive'}>{t('{name} не установлен на этом компьютере. Выбери в ноде модель другого агента или установи {name}', { name: missing.toLowerCase() === 'codex' ? 'Codex' : 'Claude Code' })}</p>
   if (outdatedCodex(message)) return <OutdatedCodexFix message={message} className={className} />
   return <SignInError message={message} className={className} />
 }
