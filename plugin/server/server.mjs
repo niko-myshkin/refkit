@@ -7202,8 +7202,8 @@ var require_dist = __commonJS({
 
 // shared/canvas-nodes.mjs
 var AGENT_FIELDS = {
-  client: ["fold", "brandMark", "brandConcepts", "brandVisual", "brandSeed", "brandWordmark", "brandMonogram", "title", "instr", "actionId", "model", "designSystem", "web", "gate", "autoPick", "asAsset", "asFrame", "frameIndex", "frameTitle", "frameFolder", "pick", "choice", "sized", "comments", "closedComments", "review", "remember"],
-  server: ["status", "result", "screenSource", "imageFile", "error", "ranAt", "ranHash", "usage", "runStartedAt", "history", "appliedEdits", "activeAt", "frameRef", "actions", "held"],
+  client: ["fold", "brandMark", "brandConcepts", "brandVisual", "brandSeed", "brandWordmark", "brandMonogram", "title", "instr", "actionId", "model", "refModes", "count", "designSystem", "web", "gate", "autoPick", "asAsset", "asFrame", "frameIndex", "frameTitle", "frameFolder", "pick", "choice", "sized", "comments", "closedComments", "review", "remember"],
+  server: ["status", "result", "screenSource", "imageFile", "variants", "variantFailed", "error", "ranAt", "ranHash", "usage", "runStartedAt", "history", "appliedEdits", "activeAt", "frameRef", "actions", "held"],
   computed: ["stale", "estimateK", "estimateMin", "modelLabel", "inputNames", "inputRefs", "context", "items", "needsChoice", "productName"]
 };
 var NODE_TYPES = {
@@ -7268,6 +7268,20 @@ var sizeOf = (op) => ({
   ...Number.isFinite(op.height) ? { height: clampSize(op.height, 20, 2e3) } : {}
 });
 var validPosition = (position) => position && Number.isFinite(position.x) && Number.isFinite(position.y);
+var DEFAULT_SIZE = { card: { width: 260, height: 170 } };
+var sizedBox = (node2) => Number.isFinite(node2.width) && Number.isFinite(node2.height) ? { x: node2.position.x, y: node2.position.y, w: node2.width, h: node2.height } : null;
+var touches = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+var within = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+function freePosition(nodes, position, width, height) {
+  let y = position.y;
+  for (let step = 0; step < 60; step += 1) {
+    const me = { x: position.x, y, w: width, h: height };
+    const blocker = nodes.map((node2) => ({ node: node2, box: sizedBox(node2) })).find(({ node: node2, box }) => box && touches(me, box) && !(node2.type === "frame" && within(me, box)));
+    if (!blocker) break;
+    y = blocker.box.y + blocker.box.h + 40;
+  }
+  return { x: position.x, y };
+}
 function applyOps(data, ops) {
   const next = { ...data, nodes: data.nodes.map((node2) => ({ ...node2, data: { ...node2.data } })), edges: data.edges.map((edge) => ({ ...edge })) };
   let counter = 0;
@@ -7280,7 +7294,9 @@ function applyOps(data, ops) {
       const id = op.id ?? newId(op.type);
       if (canvasNode(next, id)) return { data, error: `${at}: node "${id}" already exists` };
       const def = nodeDef(op.type);
-      next.nodes.push({ id, type: op.type, position: op.position ?? { x: 0, y: 0 }, ...sizeOf(op), data: stripDerived(op.type, op.data ?? (def.runnable ? { title: def.label, instr: "" } : {})) });
+      const size = { ...DEFAULT_SIZE[op.type], ...sizeOf(op) };
+      const position = op.position ? freePosition(next.nodes, op.position, size.width ?? 320, size.height ?? 200) : { x: 0, y: 0 };
+      next.nodes.push({ id, type: op.type, position, ...size, data: stripDerived(op.type, op.data ?? (def.runnable ? { title: def.label, instr: "" } : {})) });
     } else if (op.op === "update_node") {
       const node2 = canvasNode(next, op.id);
       if (!node2) return { data, error: `${at}: no node "${op.id}"` };
@@ -7315,7 +7331,7 @@ function applyOps(data, ops) {
 // shared/canvas-ops-spec.mjs
 var OP_NAMES = ["add_node", "update_node", "delete_node", "connect", "disconnect"];
 var opsDoc = () => `A chain goes: material or text \u2192 action (agent/screen; the result stays inside the node) \u2192 next action \u2192 \u2026 ; "choice" is a human stop between actions. Node types: ${typeIds().join(", ")}. A group with groupKind 'disk' is a folder on disk: data {groupKind: 'disk', name, path (absolute), exclude (names, paths or patterns), off (switched-off files)}; file text is not put on the canvas, the server reads it in full when a node runs.
-Operations: add_node {type, id?, position?, width?, height?, data?} \xB7 update_node {id, data?, position?, width?, height?} (data holds owner fields only: title, instr, model, text, ref\u2026) \xB7 delete_node {id} \xB7 connect {source, target} \xB7 disconnect {source, target}. connect checks types and cycles: card/text/group/agent/screen/choice \u2192 agent|screen, agent|screen \u2192 choice.`;
+Operations: add_node {type, id?, position?, width?, height?, data?} \xB7 update_node {id, data?, position?, width?, height?} (data holds owner fields only: title, instr, model, text, ref\u2026) \xB7 delete_node {id} \xB7 connect {source, target} \xB7 disconnect {source, target}. connect checks types and cycles: card/text/group/agent/screen/image/choice \u2192 agent|screen|image, agent|screen \u2192 choice. An image node draws one picture and accepts inputs: link it the description (text or agent) and the reference cards; references count for style only by default; set data.refModes {inputNodeId: 'hero'} (keeps that picture's character) or 'similar' (a new character of the same series: same proportions, eyes, line, texture, palette, but another robot) only when the owner asks for it in so many words, never on your own, and never for someone else's work.`;
 
 // shared/canvas-result.mjs
 var resultForAgent = (node2) => String(node2?.data?.screenSource?.code ?? node2?.data?.result ?? "");
@@ -36753,6 +36769,13 @@ var StdioServerTransport = class {
 // mcp/server.mjs
 var repoLibrary = join(import.meta.dirname, "..", "..", "library");
 var library = process.env.REFKIT_LIBRARY ?? (false ? repoLibrary : join(homedir(), ".refkit", "library"));
+var queuedCount = () => {
+  try {
+    return readFileSync(join(library, ".queue.jsonl"), "utf8").split("\n").filter(Boolean).length;
+  } catch {
+    return 0;
+  }
+};
 try {
   mkdirSync(library, { recursive: true });
 } catch {
@@ -36867,7 +36890,7 @@ server.registerTool("refkit_search", {
   });
   return text(found.length ? `Found ${found.length}${found.length > limit ? `, showing ${limit}` : ""}:
 ${header}
-${found.slice(0, limit).map(line).join("\n")}` : "Nothing found. Try other words or refkit_overview.");
+${found.slice(0, limit).map(line).join("\n")}` : `Nothing found. Try other words or refkit_overview.${queuedCount() ? ` ${queuedCount()} save(s) are still in the queue and become cards within about a minute while Refkit is running, so search again soon.` : ""}`);
 });
 server.registerTool("refkit_graph", {
   title: "Search by meaning (concept graph)",
@@ -37136,7 +37159,7 @@ server.registerTool("refkit_save", {
   }
   if (!url2 && !note?.trim()) return { ...text("A url, text or file is required."), isError: true };
   appendFileSync(join(library, ".queue.jsonl"), JSON.stringify({ ...url2 ? { url: url2, text: note } : { text: note }, via: "mcp", at: (/* @__PURE__ */ new Date()).toISOString() }) + "\n");
-  return text(`In the Refkit queue: ${url2 ?? note.slice(0, 80)}`);
+  return text(`In the Refkit queue: ${url2 ?? note.slice(0, 80)}. It becomes a card within about a minute (Refkit must be running). Search again then; it is not searchable yet.`);
 });
 server.registerTool("refkit_suggest_memory", {
   title: "Propose a memory line",

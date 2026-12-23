@@ -1,8 +1,8 @@
 import { en } from './i18n-en'
 
-// Английский только в демо-сборке (VITE_LANG=en); личный Refkit остаётся русским.
+// Английский по умолчанию; русский интерфейс включается VITE_LANG=ru.
 // Ключ — сам русский текст: нет перевода → показываем русский, ничего не ломается.
-const demo = import.meta.env.VITE_LANG === 'en'
+const demo = import.meta.env.VITE_LANG !== 'ru'
 
 export const lang = demo ? 'en' : 'ru'
 

@@ -21,6 +21,18 @@ export const defaultCollections: Collection[] = [
   { name: 'Фронтенд', types: ['youtube', 'article', 'note'], hint: 'код интерфейсов: HTML, CSS, React, вёрстка; frontend, JavaScript, TypeScript, CSS' },
 ]
 
+// Стартовый словарь для новой библиотеки на английском (интерфейс по умолчанию английский). Существующие библиотеки хранят свой collections.json и не меняются
+export const defaultCollectionsEn: Collection[] = [
+  { name: 'Data', types: ['refs'], hint: 'charts, dashboards, metrics; data, chart, dashboard, analytics' },
+  { name: 'Controls', types: ['refs'], hint: 'buttons, sliders, toggles, fields; button, slider, toggle, input, form' },
+  { name: 'Typography', types: ['refs', 'article', 'note'], hint: 'fonts, text, numbers; typography, font, typeface, lettering' },
+  { name: 'Motion', types: allTypes, hint: 'animation and movement in interfaces; motion, animation, transition' },
+  { name: 'AI and agents', types: ['youtube', 'article', 'note'], hint: 'models, agents, prompts, working with Claude and Codex; AI, LLM, agent, prompt, Claude, GPT' },
+  { name: 'UX', types: ['youtube', 'article', 'note'], hint: 'product design of interfaces: research, usability, flows; user experience, usability, research, flow' },
+  { name: 'Frontend', types: ['youtube', 'article', 'note'], hint: 'interface code: HTML, CSS, React, layout; frontend, JavaScript, TypeScript, CSS' },
+]
+export const starterCollections = (lang: 'en' | 'ru'): Collection[] => lang === 'en' ? defaultCollectionsEn : defaultCollections
+
 // Тег подходит к любому типу: ролик и статья про анимацию — в одном теге. type оставлен, чтобы не трогать вызовы
 export const collectionsOfType = (list: Collection[], _type: TypeId) => list
 
