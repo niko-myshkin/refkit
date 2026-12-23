@@ -22,7 +22,7 @@ import { derive, summary, type GraphItem } from './src/lib/graph-core.mjs'
 import { toGraphify, toGraphNotes } from './src/lib/graphify-export.mjs'
 import { AGENT_TYPES, actionOf, activeData, applyOps, arrowsAmong, canvasInputs, canvasNode, choiceItems, mergeWithTrash, migrateLists, migrateResults, splitItems, upstreamActions, type CanvasData, type CNode } from './shared/canvas-graph.mjs'
 import { opsDoc, opsFromModel, opsJsonSchema } from './shared/canvas-ops-spec.mjs'
-import { allTypes, collectionsOf, collectionsOfType, defaultCollections, type Collection, type TypeId } from './src/lib/collections.ts'
+import { allTypes, collectionsOf, collectionsOfType, starterCollections, type Collection, type TypeId } from './src/lib/collections.ts'
 
 // Библиотека рефов — папка на диске, а не память страницы: переживает перезагрузку, её читает агент.
 // library/<id>/meta.json — данные рефа; рядом source.<ext> (и source-video.<ext> у видео).
@@ -201,7 +201,7 @@ function startLogin(provider: 'claude' | 'codex') {
 // library/collections.json — список подборок; владелец создаёт новые из карточки. Нет файла — стартовый набор.
 const collectionsFile = join(libraryDir, 'collections.json')
 function readCollections(): Collection[] {
-  if (!existsSync(collectionsFile)) { writeFileSync(collectionsFile, JSON.stringify(defaultCollections, null, 2) + '\n'); return defaultCollections }
+  if (!existsSync(collectionsFile)) { const starter = starterCollections(lang); writeFileSync(collectionsFile, JSON.stringify(starter, null, 2) + '\n'); return starter }
   return JSON.parse(readFileSync(collectionsFile, 'utf8'))
 }
 const writeCollections = (list: Collection[]) => writeFileSync(collectionsFile, JSON.stringify(list, null, 2) + '\n')

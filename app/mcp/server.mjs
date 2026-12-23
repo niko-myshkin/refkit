@@ -26,7 +26,9 @@ import { z } from 'zod'
 // Папка библиотеки: REFKIT_LIBRARY, иначе library/ рядом с репо (разработка), иначе ~/.refkit/library (плагин Claude Code: репо рядом нет)
 const repoLibrary = join(import.meta.dirname, '..', '..', 'library')
 // REFKIT_BUNDLED подставляет сборка плагина (scripts/build-plugin.mjs): собранный файл никогда не читает library/ репозитория (это личные данные)
-const library = process.env.REFKIT_LIBRARY ?? (process.env.REFKIT_BUNDLED !== '1' && existsSync(join(repoLibrary, 'folders.json')) ? repoLibrary : join(homedir(), '.refkit', 'library'))
+const library = process.env.REFKIT_LIBRARY ?? (process.env.REFKIT_BUNDLED !== '1' && existsSync(join(repoLibrary, 'folders.json')) ? repoLibrary : join(process.env.REFKIT_HOME ?? join(homedir(), '.refkit'), 'library'))
+// Saves the agent made that the app has not turned into cards yet (it reads the queue once a minute)
+const queuedCount = () => { try { return readFileSync(join(library, '.queue.jsonl'), 'utf8').split('\n').filter(Boolean).length } catch { return 0 } }
 try { mkdirSync(library, { recursive: true }) } catch { /* нет прав: ошибки покажут сами вызовы */ }
 const readJson = (file, fallback) => { try { return JSON.parse(readFileSync(join(library, file), 'utf8')) } catch { return fallback } }
 const writeJson = (file, value) => writeFileSync(join(library, file), JSON.stringify(value, null, 2) + '\n')
@@ -128,7 +130,7 @@ server.registerTool('refkit_search', {
     const haystack = norm([meta.title, meta.description, digestOf(meta), ...commentsOf(meta).map((item) => item.text), meta.author, ...tagsOf(meta), ...(meta.tags ?? [])].join(' '))
     return words.every((word) => haystack.includes(word))
   })
-  return text(found.length ? `Found ${found.length}${found.length > limit ? `, showing ${limit}` : ''}:\n${header}\n${found.slice(0, limit).map(line).join('\n')}` : 'Nothing found. Try other words or refkit_overview.')
+  return text(found.length ? `Found ${found.length}${found.length > limit ? `, showing ${limit}` : ''}:\n${header}\n${found.slice(0, limit).map(line).join('\n')}` : `Nothing found. Try other words or refkit_overview.${queuedCount() ? ` ${queuedCount()} save(s) are still in the queue and become cards within about a minute while Refkit is running, so search again soon.` : ''}`)
 })
 
 server.registerTool('refkit_graph', {
@@ -360,7 +362,7 @@ server.registerTool('refkit_save', {
   }
   if (!url && !note?.trim()) return { ...text('A url, text or file is required.'), isError: true }
   appendFileSync(join(library, '.queue.jsonl'), JSON.stringify({ ...(url ? { url, text: note } : { text: note }), via: 'mcp', at: new Date().toISOString() }) + '\n')
-  return text(`In the Refkit queue: ${url ?? note.slice(0, 80)}`)
+  return text(`In the Refkit queue: ${url ?? note.slice(0, 80)}. It becomes a card within about a minute (Refkit must be running). Search again then; it is not searchable yet.`)
 })
 
 server.registerTool('refkit_suggest_memory', {

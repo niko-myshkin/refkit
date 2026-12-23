@@ -1,5 +1,5 @@
 import { Fragment, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { form, t, locale } from '@/lib/i18n'
+import { form, t, locale, lang } from '@/lib/i18n'
 import { canDownload, downloadReference } from '@/lib/download'
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, TouchSensor, pointerWithin, useDndContext, useDraggable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { dragState, useDragging } from '@/lib/drag-state'
@@ -48,7 +48,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ContextMenu, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { collectionsOf, collectionsOfType, tagsByMeaning, defaultCollections, type Collection, type TypeId } from '@/lib/collections'
+import { collectionsOf, collectionsOfType, tagsByMeaning, starterCollections, type Collection, type TypeId } from '@/lib/collections'
 import { REPLAY } from '@/components/canvas/replay'
 import { SANDBOX, firstThought, type SpeechHit, isMaterial, library, probe, shelfName, type Action, type AgentProgress, type Board, type Folder as FolderItem, type Depth, type Digest, type Estimate, type Kind, type ModelSettings, type Turn, type Usage } from '@/lib/library'
 import './library.css'
@@ -95,7 +95,7 @@ const types: Array<{ id: TypeId; label: string; icon: typeof Library; match: (re
 ]
 
 // Подборки — о чём это; список — library/collections.json через сервер, тип и стартовый набор — lib/collections.ts. Здесь — иконки: у стартовых свои, у созданных — папка.
-const icons: Record<string, typeof Library> = { 'Данные': ChartColumn, 'Контролы': SlidersHorizontal, 'Типографика': Type, 'Моушен': Wind, 'ИИ и агенты': Bot, 'UX': MousePointerClick, 'Фронтенд': CodeXml }
+const icons: Record<string, typeof Library> = { 'Данные': ChartColumn, 'Контролы': SlidersHorizontal, 'Типографика': Type, 'Моушен': Wind, 'ИИ и агенты': Bot, 'UX': MousePointerClick, 'Фронтенд': CodeXml, 'Data': ChartColumn, 'Controls': SlidersHorizontal, 'Typography': Type, 'Motion': Wind, 'AI and agents': Bot, 'Frontend': CodeXml }
 const iconOf = (name: string) => icons[name] ?? Tag // новый тег — значок тега, не папки: папка — у подборок
 // Закладка раскладывается по подборкам статей и видна только во «Всё» — отдельного вида в панели нет
 const typeOf = (reference: Reference): TypeId => reference.kind === 'link' ? 'article' : isMaterial(reference.kind) ? reference.kind : reference.format === 'video' ? 'video' : 'refs'
@@ -119,7 +119,7 @@ function LibraryWireframe() {
   const [collection, setCollection] = useState<string | null>(null)
   // Ширина боковой панели тянется за край; запоминаем в браузере — это удобство одного зрителя, не данные
   // Подборки с сервера (library/collections.json); до ответа — стартовый набор
-  const [collectionList, setCollectionList] = useState<Collection[]>(defaultCollections)
+  const [collectionList, setCollectionList] = useState<Collection[]>(starterCollections(lang))
   useEffect(() => { library.collections().then(setCollectionList).catch(() => {}) }, [])
   const collectionsFor = (type: TypeId) => collectionsOfType(collectionList, type).map((item) => ({ ...item, icon: iconOf(item.name) }))
   const createCollection = async (name: string) => setCollectionList(await library.createCollection(name))

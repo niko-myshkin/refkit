@@ -64,7 +64,7 @@ cd refkit/app
 npm install
 npm run dev
 ```
-Open http://localhost:5173. You'll see the demo library (`library/`), so there is something to look at right away. To keep your own materials in a separate folder:
+Open http://localhost:5173. You'll see the demo library (`library/`), so there is something to look at right away. The interface is in English; `VITE_LANG=ru npm run dev` switches it to Russian. To keep your own materials in a separate folder:
 ```bash
 REFKIT_LIBRARY=~/RefkitLibrary npm run dev
 ```
@@ -75,6 +75,10 @@ The server log is `~/.refkit/server.log` for the plugin install. Open a [feedbac
 
 ## Connect your agent (MCP)
 With the plugin, the connection is already set up. Without it, open the agent connection in the app and copy the ready command for Claude Code or Codex. After that your agent can search the library, follow concept links, read memory and canvases, and propose saves and edits. It cannot run nodes.
+
+Saves from your agent are not instant. The agent puts the link in a queue and the running app picks it up within about a minute, fetches the page and makes the card. So keep Refkit running, and ask the agent to look again a minute later (`refkit_search`). Edits and new canvases from the agent wait for your Accept in the app.
+
+To check the connection, ask your agent: "use refkit_overview". It should answer with the number of materials and the tags of your library.
 
 ## How it works, honestly
 - It's a **local web app**: a Vite dev server plus a plugin that reads and writes files in the library folder and launches your agent CLI. Not a packaged app yet.
