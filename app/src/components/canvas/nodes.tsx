@@ -191,6 +191,7 @@ export function NodeBar({ id, selected, runnable, hasOut, hasResult, screen }: {
       )}
       {runnable && (hasOut || result) && <Divider />}
       {!expanded && <Tip label={screen ? t('Развернуть экран') : t('Развернуть')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={screen ? t('Развернуть экран') : t('Развернуть')} onClick={() => expand(id)}><Maximize2 /></Button></Tip>}
+      {result && getNode(id)?.type === 'image' && <Tip label={t('Скопировать картинку')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Скопировать картинку')} onClick={() => copyImage(id)}><ImageIcon /></Button></Tip>}
       <Tip label={t('Скопировать для агента')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Скопировать для агента')} onClick={() => copyForAgent(id)}><AgentCopyIcon /></Button></Tip>
       {expanded && <Tip label={t('Скачать')}><Button variant="ghost" size="icon-sm" className={barButton} aria-label={t('Скачать')} onClick={() => download(id)}><Download /></Button></Tip>}
       {expanded && !historical && (screen || getNode(id)?.type === 'image') && <Tip label={t('Правки')}><Button variant={commenting ? 'secondary' : 'ghost'} size="icon-sm" className={barButton} aria-label={t('Правки')} aria-pressed={commenting} onClick={toggleComment}><MessageSquarePlus /></Button></Tip>}
@@ -217,7 +218,7 @@ export function NodeBar({ id, selected, runnable, hasOut, hasResult, screen }: {
 
 // Контекстное меню ноды (как у Tersa): Дублировать, Показать (камера едет к ноде), Удалить; правый клик заодно выделяет ноду
 export function NodeMenu({ id, children }: { id: string; children: React.ReactNode }) {
-  const { duplicate, showPrompt, run, runFrom, runAll, expand, copyForAgent, save, download, downloadPdf, copyImage } = useContext(CanvasEnv)
+  const { duplicate, showPrompt, run, runFrom, runAll, expand, copyForAgent, save, download, downloadPdf, copyImage, expandedId } = useContext(CanvasEnv)
   const { deleteElements, setCenter, getNode, updateNode } = useReactFlow()
   const focus = () => {
     const node = getNode(id)
@@ -230,10 +231,33 @@ export function NodeMenu({ id, children }: { id: string; children: React.ReactNo
   const data = node?.data as AgentData | undefined
   const historical = typeof data?.activeAt === 'number' && Boolean(data.history?.[data.activeAt])
   const result = runnable && Boolean((node?.data as { result?: string; imageFile?: string } | undefined)?.result || node?.data.imageFile)
+  // Картинку копируют, чтобы вставить в Фигму, Телеграм или чат: «Скопировать картинку» первой строкой и в развёрнутом виде, и на холсте
+  const image = node?.type === 'image' && result
+  const expandedImage = expandedId === id && image
+  if (expandedImage) {
+    // Развёрнутая картинка: запуск и разворот тут ни к чему, только то, что делают с готовой картинкой
+    return (
+      <ContextMenu onOpenChange={(open) => { if (open && !getNode(id)?.selected) updateNode(id, { selected: true }) }}>
+        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+        <ContextMenuContent className="min-w-52">
+          <ContextMenuItem onSelect={() => copyImage(id)}><ImageIcon />{t('Скопировать картинку')}</ContextMenuItem>
+          <ContextMenuItem onSelect={() => download(id)}><Download />{t('Скачать')}</ContextMenuItem>
+          {!historical && <ContextMenuItem onSelect={() => save(id)}><BookmarkPlus />{t('В библиотеку')}</ContextMenuItem>}
+          <ContextMenuItem onSelect={() => copyForAgent(id)}><AgentCopyIcon />{t('Скопировать для агента')}</ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={focus}><Eye />{t('Показать на холсте')}</ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={() => void deleteElements({ nodes: [{ id }] })}><Trash2 />{t('Удалить')}</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    )
+  }
   return (
     <ContextMenu onOpenChange={(open) => { if (open && !getNode(id)?.selected) updateNode(id, { selected: true }) }}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="min-w-52">
+        {image && <ContextMenuItem onSelect={() => copyImage(id)}><ImageIcon />{t('Скопировать картинку')}</ContextMenuItem>}
+        {image && <ContextMenuSeparator />}
         {runnable && <ContextMenuItem disabled={SNAPSHOT} onSelect={() => run(id)}><Play />{t('Запустить')}</ContextMenuItem>}
         {runnable && <ContextMenuItem disabled={SNAPSHOT} onSelect={() => runFrom(id)}><Play />{t('Запустить отсюда')}</ContextMenuItem>}
         {runnable && <ContextMenuItem disabled={SNAPSHOT} onSelect={() => runAll()}><Play />{t('Запустить всё')}</ContextMenuItem>}

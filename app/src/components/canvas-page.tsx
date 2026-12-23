@@ -309,6 +309,10 @@ function Board(props: Props) {
   // ⌘V на холсте: что в буфере, то и кладём. Скопированные ноды доски (метка CLIP_MARK) — вставить их; файл или ссылка — стать материалом и карточкой;
   // обычный текст — подписью. Слушаем раньше библиотеки (она открыла бы окно «Добавить») и забираем событие себе
   const pasteRef = useRef<(event: ClipboardEvent) => void>(() => {})
+  // ⌘C в развёрнутой ноде-картинке копирует картинку; обработчик клавиш живёт выше copyImage, поэтому берёт её через ref
+  const expandedRef = useRef<string | null>(null)
+  const promptOpenRef = useRef(false)
+  const expandedCopyRef = useRef<(nodeId: string) => boolean>(() => false)
   pasteRef.current = (event) => {
     if (document.querySelector('[role="dialog"]')) { event.stopImmediatePropagation(); return }
     if ((event.target as HTMLElement | null)?.closest('input, textarea, [contenteditable="true"]')) return
@@ -330,6 +334,8 @@ function Board(props: Props) {
   }, [])
   useEffect(() => {
     const on = (event: KeyboardEvent) => {
+      // Развёрнутая нода сама открыта как диалог, поэтому проверка ниже её бы пропустила: ⌘C с картинкой копирует её, если не выделен текст
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'c' && expandedRef.current && !promptOpenRef.current && !(event.target as HTMLElement | null)?.closest('input, textarea, [contenteditable="true"]') && (window.getSelection()?.toString() ?? '') === '' && expandedCopyRef.current(expandedRef.current)) { event.preventDefault(); return }
       if (document.querySelector('[role="dialog"]') || !(event.metaKey || event.ctrlKey) || event.altKey || (event.target as HTMLElement | null)?.closest('input, textarea, [contenteditable="true"]')) return
       const key = event.key.toLowerCase()
       if (key === '0') { event.preventDefault(); void zoomToRef.current(1, { duration: 200 }) }
@@ -712,9 +718,31 @@ function Board(props: Props) {
   // «Копировать картинкой»: сервер снимает всю страницу экрана в PNG, она ложится в буфер обмена.
   // clipboard.write зовётся сразу в обработчике, а байты приходят обещанием: иначе Safari и Chrome теряют жест пользователя
   const copyImage = (nodeId: string) => {
-    const png = fetch(`/api/library/canvas/${id}/png`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ node: nodeId }) })
-      .then(async (response) => { if (!response.ok) throw new Error('png'); return new Blob([await response.arrayBuffer()], { type: 'image/png' }) })
+    // Нода-картинка: в буфер уходит сама картинка (PNG; JPEG и WebP буфер не принимает, их перегоняем через canvas). Экран рендерится на сервере
+    const { node, data } = nodeContent(nodeId)
+    const file = node?.type === 'image' ? data.imageFile : undefined
+    const png = file
+      ? fetch(file).then(async (response) => {
+          if (!response.ok) throw new Error('png')
+          const blob = await response.blob()
+          if (blob.type === 'image/png') return blob
+          const bitmap = await createImageBitmap(blob)
+          const canvas = document.createElement('canvas')
+          canvas.width = bitmap.width; canvas.height = bitmap.height
+          canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+          return await new Promise<Blob>((resolve, reject) => canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('png'))), 'image/png'))
+        })
+      : fetch(`/api/library/canvas/${id}/png`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ node: nodeId }) })
+          .then(async (response) => { if (!response.ok) throw new Error('png'); return new Blob([await response.arrayBuffer()], { type: 'image/png' }) })
     navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).then(() => notify(t('Скопировано'))).catch(() => notify(t('Не удалось скопировать картинку')))
+  }
+  expandedRef.current = expandedId
+  promptOpenRef.current = promptView !== null
+  expandedCopyRef.current = (nodeId) => {
+    const { node, data } = nodeContent(nodeId)
+    if (node?.type !== 'image' || !data.imageFile) return false
+    copyImage(nodeId)
+    return true
   }
   const copyForAgent = async (nodeId: string) => {
     const { node, data, title, text, card } = nodeContent(nodeId)

@@ -166,6 +166,7 @@ export const en: Record<string, string> = {
   'Показать запрос': 'Show request',
   'Картинкой в библиотеку': 'To the library as an image',
   'Копировать картинкой': 'Copy as image',
+  'Скопировать картинку': 'Copy image',
   'Не удалось скопировать картинку': 'Couldn\'t copy the image',
   'В библиотеку': 'To the library',
   'Скачать': 'Download',
