@@ -39,6 +39,7 @@ import { postChain } from '../../shared/post-chain-template.mjs'
 import { accepts, arrowBetween, connectionError, derivedFields, isArrow, stripDerived } from '../../shared/canvas-nodes.mjs'
 import { t } from '@/lib/i18n'
 import { Tip, barButton, barClass, type CanvasItem, cardWidth, portOf, PORT_VAR, ratioOf, type Env, CanvasEnv, PRESETS, SCREEN_INSTR, TEMPLATES, TEMPLATE_STAGES, edgeTypes, nodeTypes, edgeOptions } from './canvas/nodes'
+import { cascadeFree } from '@/lib/node-spot'
 // Страница холста (grill-canvas.md): доска на React Flow. Карточки — живые ссылки на материалы (название и обложка берутся
 // из библиотеки, на доске хранятся только id, место и размер), рамки и текст — свои. Стрелку тянут от точки на краю
 // карточки. Управление как в Figma: два пальца — сдвиг, щипок или ⌘ + колесо — масштаб, рамка выделения по пустому месту.
@@ -1090,7 +1091,12 @@ function Board(props: Props) {
     mark()
     const stamp = Date.now().toString(36), made = `n-${stamp}${Math.random().toString(36).slice(2, 5)}`
     reveal([made])
-    setNodes((list) => [...list.map((node) => ({ ...node, selected: false })), { id: made, type: entry.type, position: { x: at.x - (entry.width ?? 280) / 2, y: at.y - 40 }, ...(entry.width ? { width: entry.width, height: entry.height } : {}), ...(entry.type === 'frame' ? { zIndex: -1 } : {}), selected: true, data: entry.data ?? {} } as Node])
+    // Вставка «в центр» без точки клика: новая нода не должна ложиться ровно поверх прежней (её тогда не видно), сдвигаем каскадом
+    const free = (list: Node[]) => {
+      const pos = { x: at.x - (entry.width ?? 280) / 2, y: at.y - 40 }
+      return where || spot?.at ? pos : cascadeFree(list.filter((node) => node.type !== 'frame').map((node) => ({ x: node.position.x, y: node.position.y, width: node.width ?? node.measured?.width })), pos, entry.width ?? 280)
+    }
+    setNodes((list) => [...list.map((node) => ({ ...node, selected: false })), { id: made, type: entry.type, position: free(list), ...(entry.width ? { width: entry.width, height: entry.height } : {}), ...(entry.type === 'frame' ? { zIndex: -1 } : {}), selected: true, data: entry.data ?? {} } as Node])
     if (from) setEdges((list) => [...list, { ...edgeOptions, id: `e-${stamp}-${from}`, source: from, target: made } as Edge])
     if (to) setEdges((list) => [...list, { ...edgeOptions, id: `e-${stamp}-in-${to}`, source: made, target: to } as Edge])
     setSpot(null)
